@@ -121,8 +121,18 @@ async def test_anthropic():
         path, headers, body = server.requests[0]
     headers = {k.lower(): v for k, v in headers.items()}
     assert path == "/messages" and headers["x-api-key"] == "secret" and headers["anthropic-version"]
-    assert body["system"][0]["text"] == "SYSTEM" and body["output_config"] == {"effort": "low"}
+    assert body["system"][0]["text"] == "SYSTEM" and body["output_config"] == {"effort": "high"}
+    assert body["model"] == "claude-fable-5-2" and body["max_tokens"] == 32768
     assert body["messages"][2]["content"][1]["source"]["data"] == PICTURE and "temperature" not in body
+
+
+async def test_fable_uses_adaptive_thinking_even_in_fastest_mode():
+    with ModelServer([{"type": "content_block_delta", "delta": {"type": "text_delta", "text": "done"}}]) as server:
+        brain = make_brain("anthropic", "secret", speed="fastest", url=server.url)
+        assert await ask(brain) == "done"
+        body = server.requests[0][2]
+    assert body["output_config"] == {"effort": "low"}
+    assert "thinking" not in body  # Fable rejects thinking=disabled.
 
 
 async def test_local_server():

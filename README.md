@@ -1,8 +1,6 @@
 # Esger
 
-A desktop agent for Windows. Press the shortcut, say or type what you want — *“open my notes and write that the train leaves at 7:40”* — and watch it happen: Esger reads the screen like a person would (the controls by name, plus a screenshot), plans in plain words, and carries each step out while the plan is still arriving. It draws circles and arrows when it wants to show you something, answers out loud if you talked to it, and stops the moment you touch the mouse or keyboard.
-
-OpenAI's Skydive in ChatGPT is the inspiration. Skydive is not a separate model — it is a computer-use feature running on GPT-6.1 Terra — so Esger follows the same shape: a fast, careful harness around a strong vision model. The intelligence comes from the model *you* connect; Esger is the part that sees the screen, acts safely and quickly, and hands control back to you instantly. If you connect GPT-6.1 Terra, you are running on the same model Skydive uses.
+A desktop agent for Windows. Press the shortcut, type what you want, and watch Esger carry it out while you stay in control. Its built-in Esger-1.0 model handles simple commands offline. Connect a vision-capable model for screen understanding, more involved tasks, voice input and spoken replies. Every provider uses the same action harness and safety checks; Esger stops when you take over.
 
 ## Install
 
@@ -28,16 +26,18 @@ python -m esger
 
 ## First run
 
-Esger opens its settings window because it needs a model to think with. Pick one:
+Esger opens its settings window on first run with **Claude Fable 5.2** selected for powerful coding and project-building tasks. Using Claude requires an Anthropic API key and has metered charges. If you want a no-key offline option instead, select the built-in **Esger-1.0**, which handles simple commands but cannot see or understand your screen, answer general questions, or reliably build projects.
 
-- **Google Gemini** (the default) — has a free tier, so you can start without paying. Get a key at [AI Studio](https://aistudio.google.com/apikey). Free limits are small (a few requests a minute, a handful a day on some models), and Esger automatically moves to the next free model when one runs out for the day.
+- **Google Gemini** — has a free tier, so you can start without paying. Get a key at [AI Studio](https://aistudio.google.com/apikey). Free limits are small (a few requests a minute, a handful a day on some models), and Esger automatically moves to the next free model when one runs out for the day.
 - **OpenAI** — paid; `gpt-6.1-terra` ($1/$5 per million tokens) is the model behind Skydive, and works here. `gpt-6-luna` is about ten times cheaper. Get a key at [platform.openai.com](https://platform.openai.com/api-keys).
-- **Anthropic Claude** — paid; `claude-haiku-5-5` is the cheapest strong option.
+- **Claude Fable 5.2** — selected by default for demanding coding and long-horizon work. The API ID is `claude-fable-5-2`; base pricing is about $8 per million input tokens and $40 per million output tokens. [Get an API key](https://platform.claude.com/settings/keys). Lower-cost Claude models can be selected by changing the model name in Settings.
 - **On this PC** — any OpenAI-compatible server: Ollama, LM Studio, or llama.cpp. Nothing leaves your machine, but a model that can *see* and follow instructions on a screen needs real hardware — a 27B model (Ollama: `qwen3.8:27b`) wants a 24 GB graphics card; a 4B-class vision model such as Qwen3.5-4B (GGUF, via llama.cpp or LM Studio) runs on ordinary PCs and is noticeably less capable.
 
-Press **Try it out** to check the key with a picture Esger generates itself, then **Save**. Your key is stored in `%APPDATA%\Esger\settings.json`, encrypted by Windows (DPAPI) for your account only. You can also set `GEMINI_API_KEY`, `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` in the environment instead.
+Press **Try it out** to check a provider (the built-in model answers a sum; vision models read a picture Esger generates itself), then **Save**. Your key is stored in `%APPDATA%\Esger\settings.json`, encrypted by Windows (DPAPI) for your account only. You can also set `GEMINI_API_KEY`, `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` in the environment instead. Esger-1.0 needs neither a key nor an internet connection.
 
 ## Using it
+
+With **Esger-1.0**, keep requests short and direct: “open notepad and write hello”, “search YouTube for lofi”, “turn the volume down”, or “what is 15 times 8”. It does not look at your screen. For questions about what is displayed or more involved work, choose a vision-capable provider in Settings.
 
 - **Ctrl+Shift+Space** (changeable in settings) opens the panel, ready for typing. Type a request, or click the microphone and speak.
 - **Esc twice** within a second, the **Stop** button, or just taking the mouse/keyboard stops it at once. It keeps what you did and can carry on after.
@@ -52,7 +52,7 @@ Esger checks every action before running it, without asking the model:
 - **Goes ahead unless you stop it** (a few seconds to object): sending messages, posting, deleting.
 - **Refuses**: typing into password boxes.
 
-Esger's own windows are kept out of the screenshots it sends, so the model sees your apps, not Esger. Screenshots (and, for Gemini, the recording itself) go to the provider you chose — that's the point of connecting one. Errors are logged to `%APPDATA%\Esger\esger.log`; your requests and screens are not.
+When you choose a vision provider, Esger keeps its own windows out of screenshots, so that provider sees your apps, not Esger. Esger-1.0 does not receive screenshots or send anything off your PC. Errors are logged to `%APPDATA%\Esger\esger.log`; your requests and screens are not.
 
 ## Honest limits
 
@@ -68,7 +68,15 @@ pip install -e ".[dev]"
 pytest            # most tests run anywhere with pretend desktop/model
 ruff check .      # lint
 ruff format .
+
+# Optional: retrain Esger-1.0 from scratch (needs PyTorch)
+pip install -e ".[train]"
+python -m training.data             # preview and validate synthetic examples
+python -m training.train            # writes the packaged model
+python -m training.evaluate         # score on the held-out test requests
 ```
+
+The small-model scores are exact matches on requests we wrote ourselves, not independent user testing. Keep `training/test.tsv` held out while tuning.
 
 The real Windows behaviour is tested on GitHub Actions (`windows-latest`): real Notepad, Chrome forms, the shortcut, typing, Esc Esc, the built `Esger.exe`, and the microphone code with synthesized speech. To see a real model do real tasks on your own PC:
 

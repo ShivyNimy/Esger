@@ -7,7 +7,8 @@ from typing import Any
 
 from .base import BrainError, HttpBrain, Message
 
-DEFAULT = "claude-haiku-5-5"
+DEFAULT = "claude-fable-5-2"
+FABLE = "claude-fable-5-2"
 
 
 class Anthropic(HttpBrain):
@@ -17,7 +18,7 @@ class Anthropic(HttpBrain):
         super().__init__(key, model or DEFAULT, speed, base)
 
     def _headers(self) -> dict[str, str]:
-        return {"x-api-key": self.key, "anthropic-version": "2023-06-01"}
+        return {"x-api-key": self.key, "anthropic-version": "2026-10-21"}
 
     async def stream(self, system: str, messages: list[Message]) -> AsyncIterator[str]:
         turns = []
@@ -30,15 +31,26 @@ class Anthropic(HttpBrain):
                     source = {"type": "base64", "media_type": "image/jpeg", "data": p.b64}
                     content.append({"type": "image", "source": source})
             turns.append({"role": m.role, "content": content})
+        fable = self.model.startswith(FABLE)
         body: dict[str, Any] = {
             "model": self.model,
-            "max_tokens": 8192,
+            # Leave room for long code outputs and Fable's adaptive thinking tokens.
+            "max_tokens": 32768 if fable else 8192,
             "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
             "messages": turns,
             "stream": True,
-            "output_config": {"effort": "medium" if self.speed == "careful" else "low"},
+            "output_config": {
+                "effort": (
+                    {"fastest": "low", "default": "high", "careful": "xhigh"}.get(self.speed, "high")
+                    if fable
+                    else "medium"
+                    if self.speed == "careful"
+                    else "low"
+                )
+            },
         }
-        if self.speed == "fastest":
+        # Fable uses always-on adaptive thinking: sending thinking=disabled is a 400 error.
+        if self.speed == "fastest" and not fable:
             body["thinking"] = {"type": "disabled"}
         async for event in self._events(f"{self.base}/messages", body):
             kind = event.get("type")

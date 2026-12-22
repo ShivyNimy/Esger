@@ -34,7 +34,11 @@ from .ui.settings_window import SettingsWindow
 from .voice import Listener, Speaker
 
 log = logging.getLogger("esger")
-WELCOME = "Esger needs a model to think with. Google's has a free tier, so you can start without paying."
+WELCOME = "This model needs a key. Google's has a free tier, and Esger-1.0, the built-in model, needs none."
+FIRST_RUN = (
+    "For powerful coding help, Esger is set to Claude Fable 5.2. Add your Anthropic API key in Settings to use it; "
+    "API usage is paid. You can switch to Esger-1.0 for simple offline commands without a key."
+)
 NO_EARS = "Listening needs Gemini or OpenAI. With this model, click the text box and press Win+H to dictate."
 
 
@@ -474,6 +478,7 @@ def run(quiet: bool = False) -> int:
     name = f"esger-{getpass.getuser()}"
     if _show_running(name):
         return 0
+    first_run = not (folder() / "settings.json").exists()
     try:
         app = App(qt)
     except (DesktopError, BrainError) as error:
@@ -485,5 +490,8 @@ def run(quiet: bool = False) -> int:
     server.listen(name)
     if not quiet:
         app.panel.appear()
-        app._ready()
+        if first_run:
+            app.open_settings(FIRST_RUN)
+        else:
+            app._ready()
     return qt.exec()

@@ -29,6 +29,10 @@ class Part:
 class Message:
     role: str  # "user" or "assistant"
     parts: list[Part] = field(default_factory=list)
+    # A user turn once more, not yet put into words, for a model that doesn't read prose (Esger-1.0).
+    asked: list[str] = field(default_factory=list)  # what the user typed
+    news: str = ""  # how the last script went
+    screen: str = ""  # the screen as text
 
     @property
     def text(self) -> str:

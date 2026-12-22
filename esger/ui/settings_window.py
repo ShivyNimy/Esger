@@ -29,20 +29,27 @@ from ..settings import Settings
 from . import theme as t
 
 ABOUT = {
+    "esger": "Esger's own model. It runs on this PC, needs no key or internet, and nothing you say leaves your PC. "
+    "It handles simple commands: opening apps and sites, typing, saving, searching, clicking things by name, "
+    "volume, windows and sums. It can't understand pictures or answer questions about your screen.",
     "gemini": "Get a free key at <a style='color:#FF9A7A' href='https://aistudio.google.com/apikey'>aistudio.google.com/apikey</a>. "
     "On the free tier there are daily limits, and Google may use what Esger sends, including pictures of your screen, "
     "to improve its products. With billing turned on, the limits are higher and Google doesn't use it that way.",
     "openai": "Paid by use. Create a key at <a style='color:#FF9A7A' href='https://platform.openai.com/api-keys'>platform.openai.com/api-keys</a>. "
     "Pictures of your screen are sent to OpenAI while Esger works.",
-    "anthropic": "Paid by use. Create a key at <a style='color:#FF9A7A' href='https://platform.claude.com/settings/keys'>platform.claude.com</a>. "
-    "Pictures of your screen are sent to Anthropic while Esger works.",
+    "anthropic": "Claude Fable 5.2 is Esger's powerful model for building websites, games, and other code projects. It can read "
+    "screenshots, but it needs an Anthropic API key and has metered usage: about $8 per million input tokens and "
+    "$40 per million output tokens. Create a key at "
+    "<a style='color:#FF9A7A' href='https://platform.claude.com/settings/keys'>platform.claude.com</a>. "
+    "Your requests and screen images are sent to Anthropic. For less costly usage, choose a smaller Claude model.",
     "local": "Nothing is sent to a cloud service if the server runs on this PC. Start Ollama or LM Studio first. "
     "Small models make many more mistakes than the ones above.",
 }
 DEFAULT_MODEL = {
+    "esger": "esger-1.0",
     "gemini": "gemini-helium",
     "openai": "gpt-6.1-terra",
-    "anthropic": "claude-haiku-5-5",
+    "anthropic": "claude-fable-5-2",
     "local": "qwen3.8:27b",
 }
 SPEEDS = {"fastest": "Fastest", "default": "Balanced", "careful": "Careful"}
@@ -274,6 +281,8 @@ class SettingsWindow(QWidget):
         self.model.setPlaceholderText(DEFAULT_MODEL[name])
         for part in (self.url, self.url.caption, self.sees):
             part.setVisible(name == "local")
+        for part in (self.key, self.key.caption, self.model, self.model.caption, self.speed, self.speed.caption):
+            part.setVisible(name != "esger")  # nothing to fill in for the built-in model
         self.result.setText("")
 
     def _remember(self) -> None:
@@ -304,7 +313,8 @@ class SettingsWindow(QWidget):
             self._report(False, "Paste an API key first.")
             return
         self.test.setEnabled(False)
-        self._report(True, "Asking it to read a picture…", done=False)
+        question = "a sum" if settings.provider == "esger" else "it to read a picture"
+        self._report(True, f"Asking {question}…", done=False)
         self.try_out(settings, self._report)
 
     def _report(self, ok: bool, message: str, done: bool = True) -> None:

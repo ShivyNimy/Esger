@@ -1,13 +1,15 @@
 from .anthropic import Anthropic
 from .base import SPEEDS, Brain, BrainError, Message, Part
 from .compatible import Compatible
+from .esger1 import Esger1
 from .gemini import Gemini
 from .openai import OpenAI
 
 PROVIDERS = {
+    "esger": "Esger-1.0 (built in: free, offline, simple commands)",
     "gemini": "Google Gemini (has a free tier)",
     "openai": "OpenAI (GPT-6.1 Terra, the model behind Skydive)",
-    "anthropic": "Anthropic Claude",
+    "anthropic": "Claude Fable 5.2 (powerful, paid)",
     "local": "On this PC or another server (Ollama, LM Studio…)",
 }
 
@@ -17,6 +19,8 @@ def make_brain(
 ) -> Brain:
     if speed not in SPEEDS:
         speed = "default"
+    if provider == "esger":
+        return Esger1()
     if provider == "gemini":
         return Gemini(key, model, speed, url)
     if provider == "openai":

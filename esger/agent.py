@@ -489,7 +489,9 @@ class Agent:
                 text.append(f"Now: {datetime.now():%A %d %B %Y, %H:%M}")
             text.append(step.screen if latest else step.brief)
             parts += [Part("image", data=image) for image in step.images] if latest else []
-            messages.append(Message("user", [Part("text", "\n\n".join(text)), *parts]))
+            asked = [r.text for r in step.asked if r.text]
+            turn = [Part("text", "\n\n".join(text)), *parts]
+            messages.append(Message("user", turn, asked, step.news, step.screen if latest else step.brief))
             if not latest:
                 messages.append(Message("assistant", [Part("text", step.script.strip() or "# (interrupted)")]))
         return messages

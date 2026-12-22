@@ -1,0 +1,138 @@
+# Hand-written requests Esger-1.0 is scored on. Written before the training templates and never used to tune them.
+# request <TAB> expected commands (" ; " between commands) <TAB> context (what Esger had just asked, if anything)
+open notepad	OPEN|notepad
+Can you open Chrome for me?	OPEN|Chrome
+pls launch the calculator	OPEN|calculator
+I want to use paint	OPEN|paint
+start spotify bro	OPEN|spotify
+bring up file explorer	OPEN|file explorer
+open my downloads folder	OPEN|downloads
+show me my pictures folder	OPEN|pictures
+go to youtube	OPEN|youtube
+take me to github.com	OPEN|github.com
+visit wikipedia	OPEN|wikipedia
+open whatsapp please	OPEN|whatsapp
+switch to chrome	FOCUS|chrome
+go back to the word window	FOCUS|word
+close notepad	CLOSE|notepad
+can you close spotify	CLOSE|spotify
+close this window	CLOSE_WINDOW
+close the tab	CLOSE_TAB
+google the weather in Agra	GOOGLE|weather in Agra
+search for how to make paneer butter masala	GOOGLE|how to make paneer butter masala
+look up train timings from Tundla to Delhi	GOOGLE|train timings from Tundla to Delhi
+search google for best laptops under 50000	GOOGLE|best laptops under 50000
+who is the chief minister of Uttar Pradesh?	GOOGLE|who is the chief minister of Uttar Pradesh
+how tall is mount everest	GOOGLE|how tall is mount everest
+play kesariya on youtube	YOUTUBE|kesariya
+search youtube for lofi beats to study	YOUTUBE|lofi beats to study
+find python tutorials on youtube	YOUTUBE|python tutorials
+show me directions to the Taj Mahal on maps	MAPS|the Taj Mahal
+find restaurants near me on google maps	MAPS|restaurants near me
+show me pictures of red pandas	IMAGES|red pandas
+type hello world	TYPE|hello world
+write The meeting is moved to 4 pm	TYPE|The meeting is moved to 4 pm
+type "I will reach by 9, don't wait up"	TYPE|I will reach by 9, don't wait up
+open notepad and write Buy milk and eggs	OPEN|notepad ; TYPE|Buy milk and eggs
+write happy birthday in notepad	OPEN|notepad ; TYPE|happy birthday
+open notepad, type Call the electrician tomorrow, and save it as reminder.txt	OPEN|notepad ; TYPE|Call the electrician tomorrow ; SAVE_AS|reminder.txt
+save it	SAVE
+save this file	SAVE
+save it as monthly report	SAVE_AS|monthly report
+save as C:\Users\Asha\Documents\budget.txt	SAVE_AS|C:\Users\Asha\Documents\budget.txt
+click submit	CLICK|submit
+press the Sign In button	CLICK|Sign In
+click on the File menu	CLICK|File
+tap next	CLICK|next
+hit ok	CLICK|ok
+double click on report.pdf	DOUBLE|report.pdf
+right click the recycle bin	RIGHT|recycle bin
+send it	CLICK|send
+put Rahul Sharma in the name field	FILL|name|Rahul Sharma
+fill the email box with rahul@example.com	FILL|email|rahul@example.com
+scroll down	SCROLL_DOWN
+scroll up a bit	SCROLL_UP
+scroll down 3 times	SCROLL_DOWN|x3
+scroll until you see Privacy	SCROLL_TO|Privacy
+go to the bottom of the page	BOTTOM
+jump to the top	TOP
+copy that	COPY
+paste it here	PASTE
+select everything and copy it	SELECT_ALL ; COPY
+undo the last thing	UNDO
+redo	REDO
+undo twice	UNDO|x2
+open a new tab	NEW_TAB
+reopen the tab I just closed	REOPEN_TAB
+reload the page	REFRESH
+go back	BACK
+zoom in	ZOOM_IN
+make it full screen	FULLSCREEN
+minimise the window	MINIMIZE
+maximize it	MAXIMIZE
+show the desktop	SHOW_DESKTOP
+switch windows	SWITCH_WINDOW
+open task manager	OPEN|task manager
+take a screenshot	SCREENSHOT
+press enter	ENTER
+hit escape	ESCAPE
+press ctrl+shift+n	KEYS|ctrl+shift+n
+press f5	KEYS|f5
+press tab 4 times	KEYS|tab|x4
+print this page	PRINT
+make the text bold	BOLD
+turn the volume up	VOLUME_UP
+lower the volume by 5	VOLUME_DOWN|x5
+mute	MUTE
+pause the video	PLAY_PAUSE
+next song please	NEXT_TRACK
+find the word invoice on this page	FIND|invoice
+what is 45 * 12	CALC|45 * 12
+calculate 2500 divided by 4	CALC|2500 divided by 4
+what time is it?	TIME
+what's today's date	DATE
+show me where the Save button is	SHOW|Save
+where is the search box?	SHOW|search
+make a new folder called Photos 2026	NEW_FOLDER|Photos 2026
+rename it to final draft	RENAME|final draft
+open wifi settings	SET_WIFI
+turn on bluetooth	SET_BLUETOOTH
+change my wallpaper	SET_PERSONALIZE
+check for windows updates	SET_UPDATE
+increase the brightness	SET_DISPLAY
+hello	HELLO
+hey there, good morning	HELLO
+thank you so much	THANKS
+who are you?	WHO
+what can you do	HELP
+never mind, stop	STOP
+write an email to my manager asking for two days leave	UNSUPPORTED
+summarize this article for me	UNSUPPORTED
+order a large pizza	UNSUPPORTED
+what's on my screen right now?	UNSUPPORTED
+translate this page into Hindi	UNSUPPORTED
+shut down the computer	UNSUPPORTED
+book a train ticket to Lucknow	UNSUPPORTED
+compose a poem about the monsoon	UNSUPPORTED
+delete all my old photos	UNSUPPORTED
+asdkjfh qwe	UNSUPPORTED
+notepad kholo	OPEN|notepad
+chrome band karo	CLOSE|chrome
+youtube pe arijit singh ke gaane chalao	YOUTUBE|arijit singh ke gaane
+google par aaj ka mausam search karo	GOOGLE|aaj ka mausam
+notepad me meri list likho	OPEN|notepad ; TYPE|meri list
+volume kam karo	VOLUME_DOWN
+thoda neeche scroll karo	SCROLL_DOWN
+time kya hua hai	TIME
+open notepad and then maximize it	OPEN|notepad ; MAXIMIZE
+open chrome and search for cricket score	OPEN|chrome ; GOOGLE|cricket score
+type I am on the way and press enter	TYPE|I am on the way ; ENTER
+open calculator then close it	OPEN|calculator ; CLOSE_WINDOW
+no, open paint instead	OPEN|paint
+call it holiday plans	NAME|holiday plans	name
+march expenses.xlsx	NAME|march expenses.xlsx	name
+the download button	CLICK|download	click
+vlc	OPEN|vlc	open
+see you at the station	TYPE|see you at the station	type
+cheap flights to goa	GOOGLE|cheap flights to goa	search
+actually, open notepad	OPEN|notepad	name

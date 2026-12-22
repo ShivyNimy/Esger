@@ -4,6 +4,7 @@ pip install -e . pyinstaller
 python tools/build.py
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -30,6 +31,7 @@ def main() -> None:
     import PyInstaller.__main__
 
     BUILD.mkdir(exist_ok=True)
+    weights = ROOT / "esger" / "brains" / "esger1" / "esger-1.0.npz"
     (BUILD / "start.py").write_text(START, encoding="utf-8")
     draw_icon(BUILD / "esger.ico")
     PyInstaller.__main__.run(
@@ -47,7 +49,7 @@ def main() -> None:
             "--hidden-import=comtypes.stream",
             "--hidden-import=comtypes.client.dynamic",
             "--exclude-module=tkinter",
-            "--exclude-module=numpy",
+            f"--add-data={weights}{os.pathsep}esger/brains/esger1",  # Esger-1.0, the built-in model
         ]
     )
 

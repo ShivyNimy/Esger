@@ -1,0 +1,85 @@
+# Hand-written requests used while building Esger-1.0, to find weak spots. The score to trust is test.tsv.
+# request <TAB> expected commands (" ; " between commands) <TAB> context
+open the calculator app	OPEN|calculator
+fire up vs code	OPEN|vs code
+can u open edge	OPEN|edge
+please open microsoft excel	OPEN|microsoft excel
+open documents	OPEN|documents
+go to gmail	OPEN|gmail
+open amazon.in	OPEN|amazon.in
+switch over to outlook	FOCUS|outlook
+shut the paint window	CLOSE|paint
+quit vlc	CLOSE|vlc
+search the web for cheap phones	GOOGLE|cheap phones
+google python list comprehension	GOOGLE|python list comprehension
+what is the capital of japan	GOOGLE|what is the capital of japan
+when does ipl start	GOOGLE|when does ipl start
+weather today	GOOGLE|weather today
+search salt and pepper chicken recipe	GOOGLE|salt and pepper chicken recipe
+youtube tom and jerry	YOUTUBE|tom and jerry
+play believer on youtube	YOUTUBE|believer
+search images of sunflowers	IMAGES|sunflowers
+find hospitals in Firozabad on maps	MAPS|hospitals in Firozabad
+type my name is Priya	TYPE|my name is Priya
+write 'see you soon!' 	TYPE|see you soon!
+jot down pay the electricity bill in notepad	OPEN|notepad ; TYPE|pay the electricity bill
+open notepad and type the shop opens at 10:30 then save as timings	OPEN|notepad ; TYPE|the shop opens at 10:30 ; SAVE_AS|timings
+save the document as letter.docx	SAVE_AS|letter.docx
+save	SAVE
+click the Accept all button	CLICK|Accept all
+click on Downloads	CLICK|Downloads
+double click the Projects folder	DOUBLE|Projects
+right click on image.png	RIGHT|image.png
+type 9876543210 into the phone number box	FILL|phone number|9876543210
+enter Delhi in the city field	FILL|city|Delhi
+scroll up 10	SCROLL_UP|x10
+scroll down till Terms and Conditions	SCROLL_TO|Terms and Conditions
+select all	SELECT_ALL
+cut this	CUT
+copy and paste	COPY ; PASTE
+open a new window	NEW_WINDOW
+next tab	NEXT_TAB
+refresh	REFRESH
+zoom out twice	ZOOM_OUT|x2
+exit full screen	FULLSCREEN
+minimize everything	SHOW_DESKTOP
+alt tab	SWITCH_WINDOW
+press alt+f4	KEYS|alt+f4
+press the down arrow 5 times	KEYS|down arrow|x5
+volume up 10	VOLUME_UP|x10
+unmute	MUTE
+resume the music	PLAY_PAUSE
+previous track	PREV_TRACK
+search this page for refund	FIND|refund
+18% of 4500	CALC|18% of 4500
+what's 999 + 1	CALC|999 + 1
+tell me the time	TIME
+what day is it today	DATE
+show me how to find the Edit menu	SHOW|Edit
+point to the close button	SHOW|close
+create a folder named Invoices	NEW_FOLDER|Invoices
+open sound settings	SET_SOUND
+connect to wifi	SET_WIFI
+show battery status	SET_BATTERY
+hi	HELLO
+thanks!	THANKS
+what's your name	WHO
+help me	HELP
+cancel that	STOP
+write a story about a dragon	UNSUPPORTED
+reply to this message for me	UNSUPPORTED
+buy me new shoes	UNSUPPORTED
+install photoshop	UNSUPPORTED
+explain what this error means	UNSUPPORTED
+replace all cats with dogs in this file	UNSUPPORTED
+set an alarm for 6 am	UNSUPPORTED
+calculator kholo	OPEN|calculator
+gmail khol do	OPEN|gmail
+youtube pe cricket highlights search karo	YOUTUBE|cricket highlights
+isko save karo	SAVE
+volume badhao	VOLUME_UP
+naya tab kholo	NEW_TAB
+close it	CLOSE_WINDOW
+open notepad write hi and close it	OPEN|notepad ; TYPE|hi ; CLOSE_WINDOW
+name it shopping list	NAME|shopping list	name
+ok button	CLICK|ok	click
