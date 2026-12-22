@@ -18,7 +18,10 @@ from .script import Action, Target
 APPEAR = 5.0  # seconds a named control gets to show up
 APPEAR_LOADING = 14.0  # the same while the screen is still visibly changing
 READ_LIMIT = 12_000
-_ROLE_KIN = [{"button", "menuitem", "link", "tab", "listitem", "image", "custom"}, {"edit", "document", "combobox", "spinner"}]
+_ROLE_KIN = [
+    {"button", "menuitem", "link", "tab", "listitem", "image", "custom"},
+    {"edit", "document", "combobox", "spinner"},
+]
 
 
 @dataclass(slots=True)
@@ -208,7 +211,9 @@ class Executor:
             cancel.sleep(0.05)
         if len(matches) > 1:
             listed = "; ".join(f"{e.id} {e.role} at {self._view_point(e)}" for e in matches[:6])
-            raise DesktopError(f"{len(matches)} controls are called {target}: {listed}. Use the number of the right one.")
+            raise DesktopError(
+                f"{len(matches)} controls are called {target}: {listed}. Use the number of the right one."
+            )
         if matches:
             raise DesktopError(f"{target} is greyed out, so it can't be used yet.")
         names = [e.name for e in snapshot.elements if e.name]
@@ -313,10 +318,11 @@ class Executor:
             moved = self._spot(spot.element, cancel)  # raises if it is gone
             spot.x, spot.y = moved.x, moved.y
 
-    def _click(self, plan: Plan, cancel: Cancel, button: str, clicks: int, pause: float = 0.03) -> None:
+    def _click(self, plan: Plan, cancel: Cancel, button: str, clicks: int, pause: float = 0.03) -> str:
         spot = plan.spot
         assert spot
         self._aim(spot, cancel)
+        before = self.desktop.locate(spot.element) if spot.element else None
         for n in range(plan.action.count):
             if n:
                 cancel.sleep(0.05)
@@ -324,18 +330,24 @@ class Executor:
         self.desktop.sync()
         cancel.sleep(pause)
         self.pending = ""
+        # Apps report positions a few milliseconds late, so a page that shifts at the very moment of the
+        # click can make it miss. Clicking again could do something twice, so leave that to the model.
+        after = self.desktop.locate(spot.element) if spot.element else None
+        if before and after and before != after and not after.contains(spot.x, spot.y):
+            return "it moved during the click, so check that the click registered"
+        return ""
 
-    def _do_click(self, plan: Plan, cancel: Cancel) -> None:
-        self._click(plan, cancel, "left", 1)
+    def _do_click(self, plan: Plan, cancel: Cancel) -> str:
+        return self._click(plan, cancel, "left", 1)
 
-    def _do_double(self, plan: Plan, cancel: Cancel) -> None:
-        self._click(plan, cancel, "left", 2)
+    def _do_double(self, plan: Plan, cancel: Cancel) -> str:
+        return self._click(plan, cancel, "left", 2)
 
-    def _do_right(self, plan: Plan, cancel: Cancel) -> None:
-        self._click(plan, cancel, "right", 1)
+    def _do_right(self, plan: Plan, cancel: Cancel) -> str:
+        return self._click(plan, cancel, "right", 1)
 
-    def _do_middle(self, plan: Plan, cancel: Cancel) -> None:
-        self._click(plan, cancel, "middle", 1)
+    def _do_middle(self, plan: Plan, cancel: Cancel) -> str:
+        return self._click(plan, cancel, "middle", 1)
 
     def _do_move(self, plan: Plan, cancel: Cancel) -> None:
         assert plan.spot
@@ -450,7 +462,14 @@ class Executor:
         wanted = _norm(plan.action.text)
         windows = self.desktop.windows()
         scored = [
-            (max((3 if _norm(x.title) == wanted else 0), (2 if wanted in _norm(x.title) else 0), (1 if wanted in x.app.lower() else 0)), x)
+            (
+                max(
+                    (3 if _norm(x.title) == wanted else 0),
+                    (2 if wanted in _norm(x.title) else 0),
+                    (1 if wanted in x.app.lower() else 0),
+                ),
+                x,
+            )
             for x in windows
         ]
         best: tuple[int, Window] | None = max(scored, key=lambda s: s[0], default=None)

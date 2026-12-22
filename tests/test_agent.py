@@ -46,7 +46,7 @@ async def test_nothing_runs_after_a_failed_step():
     started = time.monotonic()
     await ask(agent)
     assert desk.text == ""
-    assert "FAILED click \"Bold\"" in brain.last_text and "skipped" in brain.last_text
+    assert 'FAILED click "Bold"' in brain.last_text and "skipped" in brain.last_text
     assert time.monotonic() - started < 9
 
 
@@ -189,7 +189,9 @@ async def test_messages_at_any_moment_reach_the_model(delay):
 
 
 async def test_sending_waits_for_review_and_can_be_refused():
-    agent, desk, face, brain = make('open "mail"\ntype "hi"\nclick "Send"\n', "ask What instead?", face=FakeFace(answer=False))
+    agent, desk, face, brain = make(
+        'open "mail"\ntype "hi"\nclick "Send"\n', "ask What instead?", face=FakeFace(answer=False)
+    )
     assert await ask(agent) == "ask"
     assert desk.sent == [] and face.questions[0].level == "review"
     assert "the user stopped this step" in brain.last_text

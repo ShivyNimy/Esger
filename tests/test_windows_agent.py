@@ -116,7 +116,9 @@ def show(name, desk, brain, face, agent):
     for messages in brain.asked[1:]:
         print(messages[-1].text[:2500], "\n---")
     for t in agent.timings:
-        print(f"[measure] {name}: look {t.look * 1000:.0f} ms, first action after {t.first_action * 1000:.0f} ms, {t.actions} actions in {t.total * 1000:.0f} ms")
+        print(
+            f"[measure] {name}: look {t.look * 1000:.0f} ms, first action after {t.first_action * 1000:.0f} ms, {t.actions} actions in {t.total * 1000:.0f} ms"
+        )
 
 
 async def test_writes_and_saves_a_note(desk, tmp_path):
@@ -135,7 +137,9 @@ async def test_writes_and_saves_a_note(desk, tmp_path):
         assert ended == "done" and "All of it ran." in brain.last_text, brain.last_text
         assert file.exists(), "the note was not saved"
         assert "Buy milk — ₹60" in file.read_text("utf-8-sig")
-        print(f"\n[measure] open Notepad, type, save under a name: {took:.2f} s in 1 model reply (model time not included)")
+        print(
+            f"\n[measure] open Notepad, type, save under a name: {took:.2f} s in 1 model reply (model time not included)"
+        )
     finally:
         subprocess.run(["taskkill", "/f", "/im", "notepad.exe"], capture_output=True)
 
@@ -153,27 +157,52 @@ async def test_fills_a_web_form(desk, browser):
     took = time.perf_counter() - started
     show("form", desk, brain, face, agent)
     assert ended == "done" and "FAILED" not in brain.last_text, brain.last_text
-    assert browser == {"name": "Asha Verma", "mail": "asha@example.com", "size": "Small", "gift": "on", "note": "Ring twice"}
+    assert browser == {
+        "name": "Asha Verma",
+        "mail": "asha@example.com",
+        "size": "Small",
+        "gift": "on",
+        "note": "Ring twice",
+    }
     assert "48213" in brain.last_text, "read should return the page text"
     assert [q.level for q in face.questions] == ["review"], "Submit should be announced first"
-    print(f"\n[measure] fill, scroll and submit a web form: {took:.2f} s, 11 steps in 1 model reply (model time not included)")
+    print(
+        f"\n[measure] fill, scroll and submit a web form: {took:.2f} s, 11 steps in 1 model reply (model time not included)"
+    )
 
 
 async def test_clicks_per_minute(desk, browser):
-    """Starts right after the page opens, so the page shifts its layout in the middle of it."""
     keys = [f"K{i}" for i in range(40)]
-    script = 'focus "Order form"\nwait "K0"\n' + "".join(f'click "{k}"\n' for k in keys)
+    script = 'focus "Order form"\nwait "Continue to address"\nwait 0.3\n' + "".join(f'click "{k}"\n' for k in keys)
     agent, face, brain = make(desk, script, "done")
     await ask(agent)
     show("clicks", desk, brain, face, agent)
+    hits = await landed(browser, len(keys))
+    assert hits == keys, "every click must land on its own button, in order"
+    step = agent.timings[0]
+    rate = len(keys) / (step.total - step.first_action - 0.3) * 60
+    print(f"\n[measure] {rate:.0f} clicks a minute, each on a button found by name in Chrome (model time not included)")
+
+
+async def test_a_page_that_shifts_in_mid_click(desk, browser):
+    """A button appears above the others 1.5 s after loading, while they are being clicked."""
+    keys = [f"K{i}" for i in range(40)]
+    agent, face, brain = make(desk, 'focus "Order form"\nwait "K0"\n' + "".join(f'click "{k}"\n' for k in keys), "done")
+    await ask(agent)
+    show("shift", desk, brain, face, agent)
+    hits = await landed(browser, len(keys))
+    missed = [k for k in keys if k not in hits]
+    print(f"\n[measure] page shifting mid-click: {len(hits)} of {len(keys)} landed, missed {missed}")
+    assert [k for k in keys if k in hits] == hits, "nothing may be clicked twice or by mistake"
+    assert all(f'click "{k}": it moved' in brain.last_text for k in missed), f"the model wasn't told about {missed}"
+
+
+async def landed(browser, wanted):
     for _ in range(40):
-        if len(browser.get("hits", [])) >= len(keys):
+        if len(browser.get("hits", [])) >= wanted:
             break
         await asyncio.sleep(0.05)
-    assert browser.get("hits") == keys, "every click must land on its own button, in order"
-    step = agent.timings[0]
-    rate = len(keys) / (step.total - step.first_action) * 60
-    print(f"\n[measure] {rate:.0f} clicks a minute, each on a button found by name in Chrome (model time not included)")
+    return browser.get("hits", [])
 
 
 async def test_user_grabbing_the_mouse_pauses_everything(desk, tmp_path):
@@ -184,7 +213,9 @@ async def test_user_grabbing_the_mouse_pauses_everything(desk, tmp_path):
     try:
         agent.submit("write")
         running = asyncio.create_task(agent.work())
-        while "words" not in str(brain.asked) and not (desk.foreground() and "notepad" in desk.foreground().app.lower()):
+        while "words" not in str(brain.asked) and not (
+            desk.foreground() and "notepad" in desk.foreground().app.lower()
+        ):
             await asyncio.sleep(0.02)
         await asyncio.sleep(0.05)
         event = w.INPUT(type=w.INPUT_MOUSE)

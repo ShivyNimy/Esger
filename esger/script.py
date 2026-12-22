@@ -215,7 +215,7 @@ class _Args:
 
 
 _FREE_TEXT = {"say", "ask", "done", "confirm", "heard"}
-_TARGET_HELP = 'needs a target: a control number, a name in quotes, or x,y'
+_TARGET_HELP = "needs a target: a control number, a name in quotes, or x,y"
 
 
 def parse_line(line: str) -> Item | None:

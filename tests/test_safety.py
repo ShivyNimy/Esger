@@ -27,7 +27,9 @@ def test_irreversible_clicks_wait_for_a_yes(name):
     assert level("click 1", el(name)) == APPROVE
 
 
-@pytest.mark.parametrize("name", ["Send", "Send message", "Post", "Publish", "Submit", "Delete", "Uninstall", "Don't save", "भेजें", "Senden"])
+@pytest.mark.parametrize(
+    "name", ["Send", "Send message", "Post", "Publish", "Submit", "Delete", "Uninstall", "Don't save", "भेजें", "Senden"]
+)
 def test_sending_and_deleting_can_be_stopped(name):
     assert level("click 1", el(name)) == REVIEW
 
@@ -54,7 +56,14 @@ def test_commands_need_a_yes():
     assert level(r'paste "a\nb"', window=shell) == APPROVE
     assert level('type "dir"', window=shell) is None
     assert level(r'type "calc\n"', window=win("Run", "explorer.exe")) == APPROVE
-    assert level(r'type "ls\n"', window=win("app.py - Visual Studio Code", "Code.exe"), focused=el("Terminal 1, bash", "edit")) == APPROVE
+    assert (
+        level(
+            r'type "ls\n"',
+            window=win("app.py - Visual Studio Code", "Code.exe"),
+            focused=el("Terminal 1, bash", "edit"),
+        )
+        == APPROVE
+    )
 
 
 def test_the_question_shows_the_whole_command():

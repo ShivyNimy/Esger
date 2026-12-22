@@ -12,7 +12,9 @@ from . import win32 as w
 from .base import DesktopError
 
 _URL = re.compile(r"^(https?://|mailto:|ms-settings:)\S+$", re.I)
-_DOMAIN = re.compile(r"^(?:[a-z0-9-]+\.)+(?:com|org|net|in|io|ai|dev|edu|gov|co|app|me|info|tv|uk|us)(?:[/?#]\S*)?$", re.I)
+_DOMAIN = re.compile(
+    r"^(?:[a-z0-9-]+\.)+(?:com|org|net|in|io|ai|dev|edu|gov|co|app|me|info|tv|uk|us)(?:[/?#]\S*)?$", re.I
+)
 _FOLDERS = {
     "desktop": "Desktop", "documents": "Documents", "downloads": "Downloads", "pictures": "Pictures",
     "music": "Music", "videos": "Videos", "home": "",

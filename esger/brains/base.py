@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import base64
 import json
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
-from typing import Any, AsyncIterator, Protocol
+from typing import Any, Protocol
 
 import httpx
 
@@ -90,7 +91,9 @@ class HttpBrain:
         try:
             async with self.http.stream("POST", url, json=body) as response:
                 if response.status_code >= 400:
-                    raise self._error(response.status_code, (await response.aread()).decode("utf-8", "replace"), response)
+                    raise self._error(
+                        response.status_code, (await response.aread()).decode("utf-8", "replace"), response
+                    )
                 async for line in response.aiter_lines():
                     if not line.startswith("data:"):
                         continue
@@ -149,7 +152,9 @@ class ThinkFilter:
                 self._held = self._held[at + len(tag) :]
                 self._inside = not self._inside
                 continue
-            keep = next((n for n in range(min(len(tag) - 1, len(self._held)), 0, -1) if tag.startswith(self._held[-n:])), 0)
+            keep = next(
+                (n for n in range(min(len(tag) - 1, len(self._held)), 0, -1) if tag.startswith(self._held[-n:])), 0
+            )
             if not self._inside:
                 out += self._held[: len(self._held) - keep]
             self._held = self._held[len(self._held) - keep :] if keep else ""

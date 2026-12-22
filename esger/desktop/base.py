@@ -65,7 +65,7 @@ class Rect:
     def empty(self) -> bool:
         return self.width <= 0 or self.height <= 0
 
-    def intersect(self, other: "Rect") -> "Rect":
+    def intersect(self, other: Rect) -> Rect:
         return Rect(
             max(self.left, other.left),
             max(self.top, other.top),

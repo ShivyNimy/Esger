@@ -118,14 +118,25 @@ def test_prose_is_never_executed():
     assert parse_line("```") is None and parse_line("   ") is None
 
 
-@pytest.mark.parametrize("line", ["open the file menu and pick Save", "click", "click the blue thing", "fill 7", "type hello", "drag 1,2", 'click 12 "x"'])
+@pytest.mark.parametrize(
+    "line",
+    [
+        "open the file menu and pick Save",
+        "click",
+        "click the blue thing",
+        "fill 7",
+        "type hello",
+        "drag 1,2",
+        'click 12 "x"',
+    ],
+)
 def test_half_understood_actions_are_not_run(line):
     assert isinstance(parse_line(line), Bad), parse_line(line)
 
 
 def test_actions_come_out_while_the_text_is_still_arriving():
     p = ScriptParser()
-    assert p.feed("open \"note") == []
+    assert p.feed('open "note') == []
     first = p.feed('pad"\ntype "he')
     assert [a.verb for a in first] == ["open"]
     assert [a.text for a in p.feed('llo"\n')] == ["hello"]

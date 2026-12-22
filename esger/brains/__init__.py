@@ -12,7 +12,9 @@ PROVIDERS = {
 }
 
 
-def make_brain(provider: str, key: str, model: str = "", speed: str = "default", url: str = "", sees: bool = True) -> Brain:
+def make_brain(
+    provider: str, key: str, model: str = "", speed: str = "default", url: str = "", sees: bool = True
+) -> Brain:
     if speed not in SPEEDS:
         speed = "default"
     if provider == "gemini":

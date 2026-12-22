@@ -67,7 +67,12 @@ class FakeDesktop:
                 self._el("Cancel", "button", 840, 400, hwnd=2),
             ]
             if self.page == "exists":
-                return [self._el("Yes", "button", 600, 500, hwnd=3), self._el("No", "button", 700, 500, hwnd=3), *dialog, *editor]
+                return [
+                    self._el("Yes", "button", 600, 500, hwnd=3),
+                    self._el("No", "button", 700, 500, hwnd=3),
+                    *dialog,
+                    *editor,
+                ]
             return dialog + editor
         if self.page == "mail":
             return [
@@ -82,7 +87,9 @@ class FakeDesktop:
         return editor
 
     def _title(self) -> str:
-        return {"desktop": "", "save": "Save As", "exists": "Confirm Save As", "mail": "New message"}.get(self.page, "Untitled - Notepad")
+        return {"desktop": "", "save": "Save As", "exists": "Confirm Save As", "mail": "New message"}.get(
+            self.page, "Untitled - Notepad"
+        )
 
     # -- Desktop -----------------------------------------------------------------------
 
@@ -113,7 +120,10 @@ class FakeDesktop:
 
     def focused(self) -> Element | None:
         with self._lock:
-            return next((e for e in self._elements() if e.name == self.focus_on and e.role in ("edit", "document", "button")), None)
+            return next(
+                (e for e in self._elements() if e.name == self.focus_on and e.role in ("edit", "document", "button")),
+                None,
+            )
 
     def locate(self, element: Element) -> Rect | None:
         now = next((e for e in [*self.extra, *self._elements()] if e.id == element.id), None)

@@ -208,9 +208,7 @@ SelectObject = _bind(gdi32, "SelectObject", W.HGDIOBJ, W.HDC, W.HGDIOBJ)
 DeleteObject = _bind(gdi32, "DeleteObject", W.BOOL, W.HGDIOBJ)
 SetStretchBltMode = _bind(gdi32, "SetStretchBltMode", C.c_int, W.HDC, C.c_int)
 GdiFlush = _bind(gdi32, "GdiFlush", W.BOOL)
-BitBlt = _bind(
-    gdi32, "BitBlt", W.BOOL, W.HDC, C.c_int, C.c_int, C.c_int, C.c_int, W.HDC, C.c_int, C.c_int, W.DWORD
-)
+BitBlt = _bind(gdi32, "BitBlt", W.BOOL, W.HDC, C.c_int, C.c_int, C.c_int, C.c_int, W.HDC, C.c_int, C.c_int, W.DWORD)
 StretchBlt = _bind(
     gdi32,
     "StretchBlt",
@@ -269,12 +267,8 @@ SendMessageTimeoutW = _bind(
 SMTO_ABORTIFHUNG = 0x2
 RegisterHotKey = _bind(user32, "RegisterHotKey", W.BOOL, W.HWND, C.c_int, W.UINT, W.UINT)
 UnregisterHotKey = _bind(user32, "UnregisterHotKey", W.BOOL, W.HWND, C.c_int)
-RegisterRawInputDevices = _bind(
-    user32, "RegisterRawInputDevices", W.BOOL, C.POINTER(RAWINPUTDEVICE), W.UINT, W.UINT
-)
-GetRawInputData = _bind(
-    user32, "GetRawInputData", W.UINT, W.HANDLE, W.UINT, C.c_void_p, C.POINTER(W.UINT), W.UINT
-)
+RegisterRawInputDevices = _bind(user32, "RegisterRawInputDevices", W.BOOL, C.POINTER(RAWINPUTDEVICE), W.UINT, W.UINT)
+GetRawInputData = _bind(user32, "GetRawInputData", W.UINT, W.HANDLE, W.UINT, C.c_void_p, C.POINTER(W.UINT), W.UINT)
 
 GetModuleHandleW = _bind(kernel32, "GetModuleHandleW", W.HMODULE, W.LPCWSTR)
 GetCurrentThreadId = _bind(kernel32, "GetCurrentThreadId", W.DWORD)

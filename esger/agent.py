@@ -12,7 +12,7 @@ from typing import Any, Protocol
 from . import safety
 from .brains import Brain, BrainError, Message, Part
 from .desktop.base import Cancel, Cancelled, DesktopError, Rect
-from .executor import Executor, View
+from .executor import Executor
 from .prompt import SYSTEM, describe, headline
 from .script import Action, Bad, Note, ScriptParser
 
@@ -21,7 +21,9 @@ KEEP_STEPS = 45  # how much history the model sees on very long tasks
 _NO_LOOK = {"say", "draw", "clear", "heard", "done", "ask", "confirm", "look", "move", "zoom", "read"}
 _STEP_ENDS = {"look", "read", "zoom"}
 _WITH_PICTURE = "Each turn you get a screenshot and a numbered list of the controls in the active window."
-_WITHOUT_PICTURE = "Each turn you get a numbered list of the controls in the active window, with their positions. You get no picture."
+_WITHOUT_PICTURE = (
+    "Each turn you get a numbered list of the controls in the active window, with their positions. You get no picture."
+)
 assert _WITH_PICTURE in SYSTEM
 
 
@@ -276,7 +278,9 @@ class Agent:
                 verb = item.verb
                 if verb in ("say", "heard", "done", "ask"):
                     if verb == "heard":
-                        step.asked = [Request(r.text or f"(spoken) {item.text}") for r in step.asked if r.text or item.text]
+                        step.asked = [
+                            Request(r.text or f"(spoken) {item.text}") for r in step.asked if r.text or item.text
+                        ]
                         if not item.text:  # background noise: carry on with whatever was going on
                             if self._steps_taken == 1:
                                 return "done"
@@ -392,7 +396,11 @@ class Agent:
             shape = Shape(action.direction, [], action.text, action.color)
             for point in action.points:
                 spot = await asyncio.to_thread(self.executor.locate, point, cancel)
-                box = spot.element.rect if spot.element and point.kind != "point" else Rect(spot.x, spot.y, spot.x, spot.y)
+                box = (
+                    spot.element.rect
+                    if spot.element and point.kind != "point"
+                    else Rect(spot.x, spot.y, spot.x, spot.y)
+                )
                 shape.places.append(box)
             self.face.draw(shape)
             return "", trusted

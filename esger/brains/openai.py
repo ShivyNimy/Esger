@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, AsyncIterator
+from collections.abc import AsyncIterator
+from typing import Any
 
 import httpx
 
@@ -29,7 +30,9 @@ class OpenAI(HttpBrain):
                 if p.kind == "text":
                     content.append({"type": "output_text" if m.role == "assistant" else "input_text", "text": p.text})
                 elif p.kind == "image":
-                    content.append({"type": "input_image", "image_url": f"data:image/jpeg;base64,{p.b64}", "detail": "high"})
+                    content.append(
+                        {"type": "input_image", "image_url": f"data:image/jpeg;base64,{p.b64}", "detail": "high"}
+                    )
             items.append({"role": m.role, "content": content})
         body: dict[str, Any] = {
             "model": self.model,

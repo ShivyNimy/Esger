@@ -69,7 +69,7 @@ def test_pointer_lands_on_the_exact_pixel(desk):
 
 
 def test_typing_is_exact_and_fast(desk, notepad):
-    text = "Hello Esger! naïve café — ₹500 नमस्ते 🙂 {braces} [ok] \"quotes\"\nSecond line\tafter a tab\n" * 4
+    text = 'Hello Esger! naïve café — ₹500 नमस्ते 🙂 {braces} [ok] "quotes"\nSecond line\tafter a tab\n' * 4
     start = time.perf_counter()
     desk.type_text(text, Cancel())
     took = time.perf_counter() - start
@@ -97,7 +97,11 @@ def test_controls_are_read_and_clickable(desk, notepad):
     again = desk.snapshot()
     assert again.by_id(menu.id).name == "File", "a control must keep its number between looks"
     desk.click(*desk.locate(menu).center, "left", 1, Cancel())
-    opened = until(lambda: next((e for e in desk.snapshot().elements if e.name.startswith("Save as") or e.name.startswith("Save As")), None))
+    opened = until(
+        lambda: next(
+            (e for e in desk.snapshot().elements if e.name.startswith("Save as") or e.name.startswith("Save As")), None
+        )
+    )
     desk.grab().image.save(ART / "menu.png")
     assert opened, "the File menu's items should be readable once it opens"
     desk.press(("esc",), Cancel())

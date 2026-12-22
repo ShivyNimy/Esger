@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 import re
 import time
+from collections.abc import AsyncIterator
 from datetime import datetime, timedelta, timezone
-from typing import Any, AsyncIterator
+from typing import Any
 
 import httpx
 
@@ -111,7 +112,9 @@ async def transcribe(http: httpx.AsyncClient, key: str, wav: bytes, base: str = 
     from .base import Part
 
     body = {
-        "contents": [{"role": "user", "parts": [{"inlineData": {"mimeType": "audio/wav", "data": Part("audio", data=wav).b64}}]}]
+        "contents": [
+            {"role": "user", "parts": [{"inlineData": {"mimeType": "audio/wav", "data": Part("audio", data=wav).b64}}]}
+        ]
     }
     reply = await http.post(
         f"{base}/models/gemini-transcribe-1:generateContent", json=body, headers={"x-goog-api-key": key}, timeout=30

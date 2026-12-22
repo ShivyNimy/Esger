@@ -112,7 +112,9 @@ def check_press(name: str, role: str, window: Window | None) -> Check | None:
     if _SEND.search(name) or _DELETE.search(name):
         return Check(REVIEW, f"Clicking {_quote(name)}{where}")
     title = window.title if window else ""
-    if re.search(r"confirm|replace|delete|overwrite", title, re.I) and re.fullmatch(r"yes|ok|continue|replace.*", name, re.I):
+    if re.search(r"confirm|replace|delete|overwrite", title, re.I) and re.fullmatch(
+        r"yes|ok|continue|replace.*", name, re.I
+    ):
         return Check(REVIEW, f"Answering {_quote(name)} to “{title}”")
     return None
 
@@ -129,7 +131,12 @@ def check(
     if verb in ("click", "double", "middle") and element:
         return check_press(element.name, element.role, window)
 
-    if verb == "drag" and action.to and action.to.kind == "name" and re.search(r"recycle bin|trash", action.to.name, re.I):
+    if (
+        verb == "drag"
+        and action.to
+        and action.to.kind == "name"
+        and re.search(r"recycle bin|trash", action.to.name, re.I)
+    ):
         return Check(REVIEW, "Moving this to the Recycle Bin")
 
     if verb in ("type", "fill", "paste"):
@@ -157,7 +164,13 @@ def check(
                 return check_press(focused.name, focused.role, window)
             if {"shift", "delete"} <= keys:
                 return Check(APPROVE, "Delete the selected items permanently? They won't go to the Recycle Bin.")
-            if "delete" in keys and window and window.app.lower() == "explorer.exe" and focused and focused.role != "edit":
+            if (
+                "delete" in keys
+                and window
+                and window.app.lower() == "explorer.exe"
+                and focused
+                and focused.role != "edit"
+            ):
                 return Check(REVIEW, f"Moving {_quote(focused.name)} to the Recycle Bin")
         return None
 

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import re
-from typing import Any, AsyncIterator
+from collections.abc import AsyncIterator
+from typing import Any
 
 from .base import HttpBrain, Message, ThinkFilter
 
@@ -33,7 +34,13 @@ class Compatible(HttpBrain):
             # Plain strings where possible: some servers only take lists for messages with pictures.
             plain = all(c["type"] == "text" for c in content)
             turns.append({"role": m.role, "content": "\n".join(c["text"] for c in content) if plain else content})
-        body: dict[str, Any] = {"model": self.model, "messages": turns, "stream": True, "max_tokens": 2048, "temperature": 0.2}
+        body: dict[str, Any] = {
+            "model": self.model,
+            "messages": turns,
+            "stream": True,
+            "max_tokens": 2048,
+            "temperature": 0.2,
+        }
         if self.local and self.speed != "careful":  # skip the long think; hosted servers reject unknown fields
             body["reasoning_effort"] = "none"
             body["chat_template_kwargs"] = {"enable_thinking": False}

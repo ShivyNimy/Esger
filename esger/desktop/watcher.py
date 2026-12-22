@@ -10,7 +10,7 @@ from __future__ import annotations
 import ctypes as C
 import threading
 import time
-from typing import Callable
+from collections.abc import Callable
 
 from . import win32 as w
 
