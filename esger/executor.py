@@ -461,6 +461,12 @@ class Executor:
     def _do_focus(self, plan: Plan, cancel: Cancel) -> str:
         wanted = _norm(plan.action.text)
         windows = self.desktop.windows()
+        deadline = time.monotonic() + APPEAR
+        while not any(wanted in _norm(x.title) or wanted in x.app.lower() for x in windows):
+            if time.monotonic() >= deadline:
+                break
+            cancel.sleep(0.1)
+            windows = self.desktop.windows()
         scored = [
             (
                 max(

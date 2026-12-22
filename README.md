@@ -58,6 +58,7 @@ Esger's own windows are kept out of the screenshots it sends, so the model sees 
 
 - The model's quality is the ceiling. Esger's executor is fast (measured on a Windows test machine: hundreds of clicks a minute, thousands of characters a second) and one model reply can drive many steps, but a weak or free model will still make weak plans, and free tiers run out.
 - Esger takes one screenshot per model request rather than continuous video, and acts on speech after you pause. Skydive, with live video and a model tuned for the job, is smoother. With GPT-6.1 Terra connected, Esger is close in shape; it is not identical in speed.
+- Model size matters more than anything. Measured with Qwen3.5-4B on a CPU (no graphics card): about 45 seconds per look at the screen, correct answers to questions and simple drawings, but multi-step file tasks defeated it. On a decent cloud model the same tasks take seconds; on a 24 GB graphics card a 27B local model is far more capable than the 4B.
 - Windows only. It needs ordinary desktop apps that expose their controls (UI Automation); some games and canvas-heavy apps are seen only as pictures.
 
 ## Development

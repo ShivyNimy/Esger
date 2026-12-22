@@ -254,7 +254,7 @@ def test_from_the_shortcut_to_the_reply(esger, desk, tmp_path):
 
 
 def test_escape_twice_stops_it(esger, desk):
-    app = esger('open "notepad"\ntype "' + "x" * 1400 + '"\n')
+    app = esger('open "notepad"\n' + 'type "xxxxxxxxxxxxxxxxxxxx"\n' * 60)
     app.summon()
     write("go")
     press(ENTER)
@@ -273,7 +273,7 @@ def test_escape_twice_stops_it(esger, desk):
         samples.append(typed())
         if samples[-1] == samples[-2]:
             break
-    assert samples[-1] == samples[-2] < 1400, f"still typing after Stop: {samples}"
+    assert samples[-1] == samples[-2] < 1200, f"still typing after Stop: {samples}"
     assert app.log() == ""
 
 
