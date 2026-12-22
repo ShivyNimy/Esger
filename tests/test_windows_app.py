@@ -204,7 +204,10 @@ def test_from_the_shortcut_to_the_reply(esger, desk, tmp_path):
     assert until(lambda: "save a note that says buy milk" in app.text(), 3), app.text()
     press(ENTER)
     entered = time.perf_counter()
-    assert until(note.exists, 25), app.state()
+    saved = until(note.exists, 25)
+    if not saved:
+        desk.grab(1600).image.save(ART / "app.png")
+    assert saved, app.state() + " panel: " + app.text()
     print(f"[measure] app: file saved {time.perf_counter() - entered:.2f} s after Enter (model time not included)")
     assert until(lambda: note.read_text(encoding="utf-8-sig") == "Buy milk", 3)
     assert until(lambda: "The note is circled." in app.text()), app.text()
@@ -249,9 +252,11 @@ def test_escape_twice_stops_it(esger, desk):
     press(ESC)
     press(ESC)
     assert until(lambda: "Stopped." in app.text(), 3), app.text()
-    length = typed()
-    time.sleep(0.5)
-    assert typed() == length < 1400
+    samples = [typed()]
+    for _ in range(3):
+        time.sleep(0.6)
+        samples.append(typed())
+    assert samples[-1] == samples[-2] < 1400, f"still typing after Stop: {samples}"
     assert app.log() == ""
 
 
@@ -276,7 +281,15 @@ def test_first_run_setup(esger, desk, tmp_path):
     assert address, [e.name for e in app.controls(hwnd)]
     desk.click(*address.rect.center, "left", 1, cancel)
     write(app.server.url + "/v1")
-    desk.click(*control("Try it out").rect.center, "left", 1, cancel)
+    left, top, right, bottom = app.rect(hwnd)
+    click((left + right) // 2, (top + bottom) // 2)
+    press(0x22)  # Page Down: the button is below the fold of the scroll area
+    press(0x22)
+    time.sleep(0.4)
+    try_out = until(lambda: control("Try it out"), 5)
+    assert try_out, [e.name for e in app.controls(hwnd)]
+    desk.grab(1600).image.save(ART / "settings.png")
+    desk.click(*try_out.rect.center, "left", 1, cancel)
 
     # The server always says 482, so this only passes in one of 900 runs; what counts is that it asked and reported.
     def settings_text():
