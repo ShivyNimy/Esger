@@ -109,7 +109,9 @@ class Reply(QTextBrowser):
 
     def add(self, text: str) -> None:
         self.lines.append(text)
-        self.setPlainText("\n\n".join(self.lines))
+        joined = "\n\n".join(self.lines)
+        self.setPlainText(joined)
+        self.setAccessibleName(joined)  # Qt gives no text pattern for this widget; assistive tools read the name
         self.document().setTextWidth(self.width())
         self.setFixedHeight(min(300, math.ceil(self.document().size().height()) + 2))
         self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
@@ -117,6 +119,7 @@ class Reply(QTextBrowser):
     def reset(self) -> None:
         self.lines.clear()
         self.clear()
+        self.setAccessibleName("")
 
 
 class Panel(QWidget):

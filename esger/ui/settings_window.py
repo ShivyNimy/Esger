@@ -309,6 +309,7 @@ class SettingsWindow(QWidget):
 
     def _report(self, ok: bool, message: str, done: bool = True) -> None:
         self.result.setText(message)
+        self.result.setAccessibleName(message)  # a label's text is not its UI Automation name
         self.result.setStyleSheet(
             f"color: {(t.TEXT if ok else t.ACCENT).name()};" if done else f"color: {t.MUTED.name()};"
         )
