@@ -95,7 +95,9 @@ class Running:
         if settings is not None:
             (self.home / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
         self.env = {**os.environ, "APPDATA": str(home), **env}
-        self.process = subprocess.Popen(COMMAND, env=self.env)
+        self.env.pop("QT_QPA_PLATFORM", None)  # other tests draw offscreen; this one is about real windows
+        self.output = open(home / "output.txt", "w+", encoding="utf-8", errors="replace")
+        self.process = subprocess.Popen(COMMAND, env=self.env, stdout=self.output, stderr=subprocess.STDOUT)
 
     def windows(self):
         found = []
@@ -145,9 +147,11 @@ class Running:
             press(CTRL, ALT, F9)
             if until(lambda: self.panel and w.GetForegroundWindow() == self.panel, 0.7):
                 return
-        raise AssertionError(
-            f"the shortcut didn't bring up the panel: {self.windows()}, exit code {self.process.poll()}"
-        )
+        raise AssertionError(f"the shortcut didn't bring up the panel. {self.state()}")
+
+    def state(self):
+        self.output.seek(0)
+        return f"Windows: {self.windows()}, exit code: {self.process.poll()}, output: {self.output.read()[-1500:]}, log: {self.log()[-1500:]}"
 
     def log(self):
         file = self.home / "esger.log"
@@ -171,6 +175,7 @@ def esger(desk, tmp_path):
     for app in running:
         app.process.kill()
         app.process.wait()
+        app.output.close()
     for server in servers:
         server.server.shutdown()
     subprocess.run(["taskkill", "/f", "/im", "notepad.exe"], capture_output=True)
@@ -254,7 +259,7 @@ def test_first_run_setup(esger, desk, tmp_path):
     """No settings yet: choose a model, try it out, save, and ask for something."""
     app = esger("482", "done Hello!", settings=None, ESGER_IN_SCREENSHOTS="1", GEMINI_API_KEY="")
     hwnd = until(lambda: app.settings, 30)
-    assert hwnd, app.windows()
+    assert hwnd, app.state()
     cancel = Cancel()
     desk.focus(hwnd)
 

@@ -47,8 +47,17 @@ def picture(path: str) -> None:
         publish(f"Picture {path} {n}/{len(pieces)}", piece)
 
 
+def whole(path: str) -> None:
+    text = open(path, encoding="utf-8", errors="replace").read()
+    size = LIMIT // 2  # counted in bytes, and not everything is English
+    for i in range(0, min(len(text), size * MOST), size):
+        publish(f"{path} {i // size + 1}", text[i : i + size])
+
+
 sys.stdout.reconfigure(encoding="utf-8")
 if sys.argv[1] == "--picture":
     picture(sys.argv[2])
+elif sys.argv[1] == "--whole":
+    whole(sys.argv[2])
 else:
     report(sys.argv[1])

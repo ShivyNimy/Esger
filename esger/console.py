@@ -46,7 +46,7 @@ async def _work(task: str, settings: Settings) -> str:
         settings.key,
         settings.models.get(settings.provider, ""),
         settings.speed,
-        settings.url,
+        settings.url if settings.provider == "local" else "",
         settings.local_sees,
     )
     folders = "\n".join(f"{name}: {path}" for name, path in known_folders().items())

@@ -6,6 +6,8 @@ import re
 from collections.abc import AsyncIterator
 from typing import Any
 
+import httpx
+
 from .base import HttpBrain, Message, ThinkFilter
 
 _LOCAL = re.compile(r"//(?:localhost|127\.|\[::1\]|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|[\w-]+\.local)")
@@ -18,6 +20,8 @@ class Compatible(HttpBrain):
         super().__init__(key, model, speed, base)
         self.sees = sees
         self.local = bool(_LOCAL.search(self.base))
+        if self.local:  # a model running on a processor can take minutes to look at a picture
+            self.http.timeout = httpx.Timeout(900, connect=10)
 
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self.key}"} if self.key else {}
