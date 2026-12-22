@@ -103,7 +103,7 @@ jobs:
           "$SERVER" -hf "$MODEL" --port 8080 -c 16384 -t 4 --parallel 1 --jinja > llama.log 2>&1 &
           for i in $(seq 150); do curl -sf http://127.0.0.1:8080/health > /dev/null && break; sleep 4; done
           curl -sf http://127.0.0.1:8080/health || { tail -30 llama.log > tasks.log; exit 1; }
-          python tools/try_tasks.py --provider local --url http://127.0.0.1:8080/v1 --model qwen --limit 900 2>&1 | tee tasks.log
+          python tools/try_tasks.py --provider local --url http://127.0.0.1:8080/v1 --model qwen --limit 600 2>&1 | tee tasks.log
           exit ${PIPESTATUS[0]}
       - name: What the model did
         if: always()
