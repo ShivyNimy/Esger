@@ -175,7 +175,7 @@ def test_user_mouse_and_keys_are_noticed_immediately(desk, watcher):
         delays.append((seen[0][1] - start) * 1000)
         time.sleep(0.45)
     print(f"\n[measure] user takeover noticed in {sorted(delays)[5]:.2f} ms (median), {max(delays):.2f} ms (worst)")
-    assert desk.user_moved_pointer() or True
+    assert desk.user_moved_pointer(), "the pointer is no longer where Esger left it"
     seen.clear()
     inject(w.INPUT_KEYBOARD, vk=0x10)
     inject(w.INPUT_KEYBOARD, vk=0x10, flags=w.KEYEVENTF_KEYUP)
