@@ -37,6 +37,10 @@ jobs:
         if: always()
         shell: bash
         run: test ! -f artifacts/app.png || python tools/ci_report.py --picture artifacts/app.png
+      - name: Picture of the shortcut test
+        if: always()
+        shell: bash
+        run: test ! -f artifacts/shortcut.png || python tools/ci_report.py --picture artifacts/shortcut.png
       - name: Picture of the settings
         if: always()
         shell: bash

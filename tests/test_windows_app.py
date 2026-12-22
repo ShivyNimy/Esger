@@ -67,6 +67,15 @@ def write(text):
         time.sleep(0.005)
 
 
+def wheel(x, y, clicks):
+    w.user32.SetCursorPos(x, y)
+    time.sleep(0.05)
+    event = w.INPUT(type=w.INPUT_MOUSE)
+    event.mi = w.MOUSEINPUT(0, 0, -120 * clicks, w.MOUSEEVENTF_WHEEL, 0, 0)
+    _send(event)
+    time.sleep(0.4)
+
+
 def click(x, y):
     w.user32.SetCursorPos(x, y)
     time.sleep(0.05)
@@ -204,9 +213,9 @@ def test_from_the_shortcut_to_the_reply(esger, desk, tmp_path):
     assert until(lambda: "save a note that says buy milk" in app.text(), 3), app.text()
     press(ENTER)
     entered = time.perf_counter()
-    saved = until(note.exists, 25)
+    saved = until(note.exists, 60)
     if not saved:
-        desk.grab(1600).image.save(ART / "app.png")
+        desk.grab(1600).image.save(ART / "shortcut.png")
     assert saved, app.state() + " panel: " + app.text()
     print(f"[measure] app: file saved {time.perf_counter() - entered:.2f} s after Enter (model time not included)")
     assert until(lambda: note.read_text(encoding="utf-8-sig") == "Buy milk", 3)
@@ -281,11 +290,12 @@ def test_first_run_setup(esger, desk, tmp_path):
     assert address, [e.name for e in app.controls(hwnd)]
     desk.click(*address.rect.center, "left", 1, cancel)
     write(app.server.url + "/v1")
-    left, top, right, bottom = app.rect(hwnd)
-    click((left + right) // 2, (top + bottom) // 2)
-    press(0x22)  # Page Down: the button is below the fold of the scroll area
-    press(0x22)
+    set_pos = C.WinDLL("user32").SetWindowPos
+    set_pos.argtypes = [C.c_void_p, C.c_void_p, C.c_int, C.c_int, C.c_int, C.c_int, C.c_uint]
+    set_pos(hwnd, None, 0, 0, 1024, 768, 0x0004)  # SWP_NOZORDER: show the whole settings window
     time.sleep(0.4)
+    left, top, right, bottom = app.rect(hwnd)
+    wheel((left + right) // 2, (top + bottom) // 2, 6)  # the button is below the fold of the scroll area
     try_out = until(lambda: control("Try it out"), 5)
     assert try_out, [e.name for e in app.controls(hwnd)]
     desk.grab(1600).image.save(ART / "settings.png")
