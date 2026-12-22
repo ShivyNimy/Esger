@@ -134,8 +134,8 @@ class UserWatcher:
             mouse = raw.data.mouse
             if mouse.ulExtraInformation == w.SIGNATURE:
                 return
-            if mouse.usButtonFlags:
-                self._user("mouse", now)
+            if mouse.usButtonFlags:  # a button or the wheel
+                self._user("click", now)
                 return
             if now - self._travel_since > 0.4:
                 self._travel, self._travel_since = 0.0, now
@@ -144,7 +144,7 @@ class UserWatcher:
             else:
                 self._travel += abs(mouse.lLastX) + abs(mouse.lLastY)
             if self._travel >= JITTER:
-                self._user("mouse", now)
+                self._user("move", now)
         elif raw.header.dwType == w.RIM_TYPEKEYBOARD:
             key = raw.data.keyboard
             if key.ExtraInformation == w.SIGNATURE:

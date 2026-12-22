@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import threading
 import time
 from dataclasses import dataclass, field
@@ -13,8 +14,11 @@ from . import safety
 from .brains import Brain, BrainError, Message, Part
 from .desktop.base import Cancel, Cancelled, DesktopError, Rect
 from .executor import Executor
+from .phrases import phrase
 from .prompt import SYSTEM, describe, headline
 from .script import Action, Bad, Note, ScriptParser
+
+log = logging.getLogger("esger")
 
 MAX_STEPS = 80
 KEEP_STEPS = 45  # how much history the model sees on very long tasks
@@ -44,7 +48,7 @@ class Face(Protocol):
 
     def said(self, kind: str, text: str) -> None: ...  # say, ask, done, error, heard
 
-    def acting(self, action: Action, x: int | None, y: int | None) -> None: ...
+    def acting(self, action: Action, name: str) -> None: ...  # `name` is the control it is about to hit
 
     def draw(self, shape: Shape) -> None: ...
 
@@ -101,7 +105,8 @@ class Agent:
         self._cancel = Cancel()
         self._stopping = False
         self._deciding = False
-        self._user_at = 0.0
+        self._acting = False  # Esger has its hands on the mouse and keyboard
+        self._user_at = self._answered_at = 0.0
         self._steps_taken = 0
         self._draining: asyncio.Task | None = None
         self._lock = threading.Lock()
@@ -123,10 +128,13 @@ class Agent:
             self._stopping = self.busy
             self._cancel.set("stop")
 
-    def user_activity(self) -> None:
-        """The user touched the mouse or keyboard: let go at once."""
+    def user_activity(self, kind: str = "click") -> None:
+        """The user moved the mouse ("move"), clicked or typed: let go at once."""
         self._user_at = time.monotonic()
-        if self.busy and not self._deciding:
+        if not self.busy or self._deciding or self._user_at < self._answered_at + 0.4:
+            return  # answering a question, or the second half of a double-click on the answer
+        # A hand on its way from the Enter key to the mouse doesn't disturb a model that is only thinking.
+        if kind != "move" or self._acting:
             self._cancel.set("user")
 
     def forget(self) -> None:
@@ -156,14 +164,16 @@ class Agent:
         self._steps_taken = 0
         if self._loop is None:
             self._loop, self._wake = asyncio.get_running_loop(), asyncio.Event()
-        self.face.clear()
+        if any(r.text for r in self._inbox):  # with speech, wait until it's clear that it was a request
+            self.face.clear()
         ended = "error"
         try:
             ended = await self._task()
-        except BrainError as error:
+        except (BrainError, DesktopError) as error:
             self.face.said("error", str(error))
-        except DesktopError as error:
-            self.face.said("error", str(error))
+        except Exception as error:  # a bug must not take the whole app down
+            log.exception("The task failed")
+            self.face.said("error", f"Something went wrong inside Esger ({type(error).__name__}: {error}).")
         finally:
             await asyncio.to_thread(self.executor.desktop.release_all)
             self.busy = False
@@ -286,6 +296,8 @@ class Agent:
                                 return "done"
                             self._news.append("That was only background noise. Carry on with the task.")
                             return None
+                        if self._steps_taken == 1:
+                            self.face.clear()
                     if item.text:
                         self.face.said(verb, item.text)
                     if verb in ("done", "ask"):
@@ -295,7 +307,7 @@ class Agent:
                     continue
                 if not timing.first_action:
                     timing.first_action = time.perf_counter() - started
-                self.face.state("acting", item.line)
+                self.face.state("acting", phrase(item))
                 try:
                     remark, trusted = await self._run(item, cancel, trusted)
                 except DesktopError as error:
@@ -412,9 +424,23 @@ class Agent:
             if not await self._decide(plan.check, cancel):
                 raise DesktopError("the user stopped this step. Don't try it again; ask what they want instead.")
             plan = await asyncio.to_thread(self.executor.prepare, action, cancel)  # things may have moved meanwhile
-        spot = plan.spot
-        self.face.acting(action, spot.x if spot else None, spot.y if spot else None)
-        return await asyncio.to_thread(self.executor.perform, plan, cancel), trusted
+        await self._hands_off(cancel)
+        self.face.acting(action, plan.spot.element.name if plan.spot and plan.spot.element else "")
+        self._acting = True
+        try:
+            return await asyncio.to_thread(self.executor.perform, plan, cancel), trusted
+        finally:
+            self._acting = False
+
+    async def _hands_off(self, cancel: Cancel) -> None:
+        """Don't pull the pointer out of a hand that is still moving it."""
+        waited = 0.0
+        while (rest := 0.35 - (time.monotonic() - self._user_at)) > 0:
+            if waited > 0.6:
+                self.face.state("paused")
+            await asyncio.sleep(min(rest, 0.05))
+            waited += 0.05
+            cancel.check()
 
     async def _decide(self, check: safety.Check, cancel: Cancel) -> bool:
         """Ask the user, while Stop and new messages still work."""
@@ -425,13 +451,10 @@ class Agent:
             while not asking.done():
                 cancel.check()
                 await asyncio.wait({asking}, timeout=0.02)
-            # Their hand is still on the mouse from pressing the button. Wait until it's off.
-            patience = time.monotonic() + 2
-            while time.monotonic() - self._user_at < 0.3 and time.monotonic() < patience:
-                await asyncio.sleep(0.02)
             return bool(asking.result())
         finally:
             asking.cancel()
+            self._answered_at = time.monotonic()
             self._deciding = False
 
     # -- what the model is sent -------------------------------------------------------------

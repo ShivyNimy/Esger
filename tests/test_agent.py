@@ -144,6 +144,39 @@ async def test_user_takes_over_then_it_carries_on():
     assert "using the mouse or keyboard" in brain.last_text and "These lines had run: open" in brain.last_text
 
 
+async def test_moving_the_mouse_while_it_only_thinks_does_not_interrupt():
+    """Pressing Enter and reaching for the mouse is normal. But nothing is clicked while the hand is moving."""
+    agent, desk, face, brain = make([(0.3, 'open "notepad"\ndone Opened.')])
+    agent.submit("open notepad")
+    running = asyncio.create_task(agent.work())
+    for _ in range(20):
+        agent.user_activity("move")
+        await asyncio.sleep(0.03)
+    stopped_moving = time.perf_counter()
+    assert await running == "done"
+    opened = next(e[2] for e in desk.log if e[0] == "open")
+    assert len(brain.asked) == 1 and opened - stopped_moving > 0.25
+
+
+async def test_grabbing_the_mouse_mid_action_interrupts():
+    agent, desk, face, brain = make('open "notepad"\ntype "' + "x" * LONG + '"\n', "done Finished.")
+    agent.submit("go")
+    running = asyncio.create_task(agent.work())
+    while len(desk.text) < 50:
+        await asyncio.sleep(0.005)
+    agent.user_activity("move")
+    assert await running == "done"
+    assert len(desk.text) < LONG and "paused" in face.states
+
+
+async def test_a_bug_is_reported_and_the_next_task_still_works():
+    agent, desk, face, brain = make("done")
+    desk.snapshot = lambda *_: 1 / 0
+    assert await ask(agent) == "error" and "ZeroDivisionError" in face.lines[-1][1]
+    del desk.snapshot
+    assert await ask(agent) == "done"
+
+
 async def test_a_correction_takes_effect_mid_task():
     agent, desk, _, brain = make('open "notepad"\ntype "' + "x" * LONG + '"\n', "done Changed course.")
     agent.submit("write x")
@@ -209,9 +242,12 @@ async def test_reaching_for_the_allow_button_does_not_cancel_the_step():
     running = asyncio.create_task(agent.work())
     while not face.questions:
         await asyncio.sleep(0.01)
-    for _ in range(12):  # moving the mouse to the button, and a bit beyond
-        agent.user_activity()
+    for _ in range(9):  # moving the mouse to the button and clicking it
+        agent.user_activity("move")
         await asyncio.sleep(0.03)
+    agent.user_activity("click")
+    await asyncio.sleep(0.12)
+    agent.user_activity("click")  # some people double-click everything
     assert await running == "done"
     assert ("click", "Pay ₹499", "left", 1) in desk.log and "paused" not in face.states
 

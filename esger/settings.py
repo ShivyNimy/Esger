@@ -74,6 +74,7 @@ class Settings:
     resume_after: float = 1.5
     review_seconds: int = 4
     speak: bool = True
+    start_with_windows: bool = False
 
     @property
     def key(self) -> str:

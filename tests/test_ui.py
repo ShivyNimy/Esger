@@ -1,0 +1,259 @@
+"""The windows wired to a real agent. Only the desktop and the model are pretend."""
+
+import os
+import sys
+import time
+from types import SimpleNamespace
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QKeyEvent
+from PySide6.QtWidgets import QApplication
+
+import esger.app as app_module
+from esger.desktop.base import Element, Rect
+from esger.settings import Settings
+from esger.ui.settings_window import SettingsWindow, ShortcutField
+from tests.fakes import FakeBrain, FakeDesktop
+
+
+class PretendWatcher:
+    def __init__(self, on_activity, on_stop, on_hotkey=lambda: None) -> None:
+        self.on_hotkey, self.armed, self.taken = on_hotkey, [], False
+
+    def arm(self) -> None:
+        self.armed.append(True)
+
+    def disarm(self) -> None:
+        self.armed.append(False)
+
+    def set_hotkey(self, chord) -> bool:
+        return not self.taken
+
+    def close(self) -> None: ...
+
+
+class PretendSpeaker:
+    speaking = False
+
+    def __init__(self) -> None:
+        self.said: list[str] = []
+
+    def say(self, text) -> None:
+        self.said.append(text)
+
+    def hush(self) -> None: ...
+
+
+class PretendListener:
+    def __init__(self, *callbacks) -> None:
+        self.on = False
+
+    def start(self) -> None:
+        self.on = True
+
+    def stop(self) -> None:
+        self.on = False
+
+
+@pytest.fixture(scope="session")
+def qt():
+    yield QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def make(qt, monkeypatch, tmp_path):
+    monkeypatch.setitem(sys.modules, "esger.desktop.watcher", SimpleNamespace(UserWatcher=PretendWatcher))
+    monkeypatch.setitem(
+        sys.modules, "esger.desktop.apps", SimpleNamespace(known_folders=lambda: {"downloads": r"D:\Downloads"})
+    )
+    monkeypatch.setattr(app_module, "Speaker", PretendSpeaker)
+    monkeypatch.setattr(app_module, "Listener", PretendListener)
+    monkeypatch.setattr(app_module, "folder", lambda: tmp_path)
+    monkeypatch.setattr("esger.settings.folder", lambda: tmp_path)
+    monkeypatch.setattr(app_module, "start_with_windows", lambda on: None)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    apps = []
+
+    def build(*replies, settings=None):
+        desk = FakeDesktop()
+        desk.input = SimpleNamespace(pointer="fast")
+        monkeypatch.setattr(app_module, "open_desktop", lambda **kw: desk)
+        app = app_module.App(qt, settings or Settings(keys={"gemini": "k"}, resume_after=0.2, review_seconds=1))
+        app.agent.brain = FakeBrain(*replies)
+        app.desk = desk
+        app.ends = []  # how each request ended, once the windows know about it
+        app.face.state_changed.connect(lambda name, detail: app.ends.append(detail) if name == "idle" else None)
+        app.panel.appear()
+        apps.append(app)
+        return app
+
+    yield build
+    for app in apps:
+        app.panel.hide()
+        app.tray.hide()
+        app.agent.stop()
+
+
+def until(check, seconds=8.0):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        QApplication.processEvents()
+        if check():
+            return True
+        time.sleep(0.005)
+    return False
+
+
+def finished(app, runs=1):
+    return until(lambda: len(app.ends) >= runs)
+
+
+def type_in(app, text):
+    app.panel.input.setText(text)
+    app.panel._submit()
+
+
+def test_a_typed_request_is_carried_out_and_answered(make):
+    app = make('say Opening it.\nopen "notepad"\ntype "Buy milk"\nlook\n', "done Your note is ready.")
+    type_in(app, "write buy milk in notepad")
+    assert until(lambda: app.panel.busy) and not app.panel.stop.isHidden() and app.panel.menu.isHidden()
+    assert finished(app)
+    assert app.desk.text == "Buy milk"
+    assert app.panel.reply.lines == ["Opening it.", "Your note is ready."] and app.panel.stop.isHidden()
+    assert app.watcher.armed == [True, False]  # listens for the user only while working
+    system = app.agent._system()
+    assert r"downloads: D:\Downloads" in system
+
+
+def test_stop_button(make):
+    app = make('open "notepad"\ntype "' + "x" * 1400 + '"\n')
+    type_in(app, "go")
+    assert until(lambda: len(app.desk.text) > 20)
+    app.panel.stop.click()
+    assert finished(app) and app.ends == ["stopped"]
+    assert len(app.desk.text) < 1400 and app.panel.reply.lines[-1] == "Stopped."
+
+
+SHOP = 'click "Pay ₹499"\ndone Paid.'
+
+
+@pytest.mark.parametrize("answer, pays", [("Yes!", True), ("no", False)])
+def test_a_purchase_waits_for_an_answer(make, answer, pays):
+    app = make(SHOP, "done Fine, I left it.")
+    pay = Element(77, "button", "Pay ₹499", Rect(300, 300, 400, 330))
+    app.desk.extra = [pay]
+    type_in(app, "buy it")
+    assert until(lambda: app.panel.asking)
+    assert "Pay ₹499" in app.panel.question.text() and app.panel.countdown.isHidden()
+    time.sleep(0.2)
+    assert not any(e[0] == "click" for e in app.desk.log)
+    type_in(app, answer)
+    assert finished(app)
+    assert any(e[0] == "click" for e in app.desk.log) == pays
+    assert app.panel.decision_box.isHidden()
+
+
+def test_sending_goes_ahead_after_the_countdown_unless_stopped(make):
+    send = Element(78, "button", "Send", Rect(300, 300, 400, 330))
+    app = make('click "Send"\ndone Sent.', 'click "Send"\ndone Sent.', "done I didn't send it.")
+    app.desk.extra = [send]
+    type_in(app, "send it")
+    assert until(lambda: app.panel.asking) and not app.panel.countdown.isHidden()
+    started = time.monotonic()
+    assert until(lambda: any(e[0] == "click" for e in app.desk.log)) and time.monotonic() - started > 0.8
+    assert finished(app)
+    app.desk.log.clear()
+    type_in(app, "send it again")
+    assert until(lambda: app.panel.asking)
+    app.panel.no.click()
+    assert finished(app, 2) and not any(e[0] == "click" for e in app.desk.log)
+
+
+def test_speech(make):
+    app = make("heard open my notes\nsay Sure.\ndone Opened.", "heard\n", 'click "Pay ₹499"\ndone Paid.', "Yes.")
+    app.desk.extra = [Element(77, "button", "Pay ₹499", Rect(300, 300, 400, 330))]
+    app.panel.mic.setChecked(True)
+    assert app.listener.on
+    app.heard.emit(b"RIFF-one")
+    assert finished(app) and app.panel.reply.lines == ["Sure.", "Opened."]
+    assert app.panel.heard.text() == "You said: open my notes" and app.speaker.said == ["Sure.", "Opened."]
+    # A cough must not wipe the answer.
+    app.heard.emit(b"RIFF-cough")
+    assert finished(app, 2) and len(app.agent.brain.asked) == 2
+    assert app.panel.reply.lines == ["Sure.", "Opened."]
+    # A spoken yes answers the question; it isn't taken as a new request.
+    type_in(app, "buy it")
+    assert until(lambda: app.panel.asking)
+    app.heard.emit(b"RIFF-yes")
+    assert finished(app, 3) and app.panel.reply.lines == ["Paid."]
+    only_audio = app.agent.brain.asked[3]
+    assert [p.kind for p in only_audio[0].parts] == ["text", "audio"]  # no screenshot along with it
+    app.panel.mic.setChecked(False)
+    assert not app.listener.on
+
+
+def test_drawings_go_away_when_the_screen_underneath_changes(make):
+    app = make('open "notepad"\ndraw circle "Text editor" "Write here"\ndone Look at the circle.')
+    type_in(app, "where do I write?")
+    assert finished(app) and len(app.overlay.shapes) == 1 and app.panel.pinned
+    assert not until(lambda: not app.overlay.shapes, 0.8)
+    grab = app.desk.grab
+
+    def scrolled(max_side=1440, area=None):
+        frame = grab(max_side, area)
+        frame.image.paste("black", (0, 0, *frame.image.size))
+        return frame
+
+    app.desk.grab = scrolled
+    assert until(lambda: not app.overlay.shapes, 2) and not app.panel.pinned
+
+
+def test_without_a_key_the_settings_open_and_the_request_is_kept(make, tmp_path):
+    app = make(settings=Settings())
+    type_in(app, "open notepad")
+    assert app.settings_window and app.settings_window.isVisible() and app.panel.input.text() == "open notepad"
+    app.settings_window.key.setText(" my-key ")
+    app.settings_window._save()
+    assert app.settings.key == "my-key" and Settings.load(tmp_path / "settings.json").key == "my-key"
+    assert app.agent.brain.key == "my-key" and not app.settings_window.isVisible()
+
+
+def test_settings_remember_each_providers_key(qt):
+    tried = []
+    window = SettingsWindow(Settings(), lambda settings, report: (tried.append(settings), report(False, "No.")))
+    window.show()
+    window._try()
+    assert not tried and "key" in window.result.text()
+    window.key.setText("google-key")
+    window.provider.setCurrentIndex(window.provider.findData("openai"))
+    assert window.key.text() == "" and window.url.isHidden()
+    window.key.setText("openai-key")
+    window.provider.setCurrentIndex(window.provider.findData("gemini"))
+    assert window.key.text() == "google-key"
+    window.provider.setCurrentIndex(window.provider.findData("local"))
+    assert not window.url.isHidden()
+    window._try()
+    assert tried[0].provider == "local" and window.result.text() == "No." and window.test.isEnabled()
+    got = []
+    window.saved.connect(got.append)
+    window._save()
+    assert got[0].keys == {"gemini": "google-key", "openai": "openai-key", "local": ""}
+
+
+def test_shortcut_field_takes_the_keys_you_press(qt):
+    field = ShortcutField("ctrl+shift+space")
+    assert field.text() == "Ctrl+Shift+Space"
+    m = Qt.KeyboardModifier
+
+    def press(key, mods):
+        field.keyPressEvent(QKeyEvent(QKeyEvent.Type.KeyPress, key, mods))
+
+    press(Qt.Key.Key_J, m.ShiftModifier)  # would swallow a capital letter everywhere
+    assert field.value == "ctrl+shift+space"
+    press(Qt.Key.Key_J, m.ControlModifier | m.AltModifier)
+    assert field.value == "ctrl+alt+j" and field.text() == "Ctrl+Alt+J"

@@ -32,6 +32,14 @@ jobs:
         if: always()
         shell: bash
         run: python tools/ci_report.py pytest.log
+      - name: Picture of the app
+        if: always()
+        shell: bash
+        run: test ! -f artifacts/app.png || python tools/ci_report.py --picture artifacts/app.png
+      - name: Picture of the settings
+        if: always()
+        shell: bash
+        run: test ! -f artifacts/settings.png || python tools/ci_report.py --picture artifacts/settings.png
       - uses: actions/upload-artifact@v7
         if: always()
         with:

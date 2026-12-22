@@ -208,7 +208,7 @@ async def landed(browser, wanted):
 async def test_user_grabbing_the_mouse_pauses_everything(desk, tmp_path):
     agent, face, brain = make(desk, 'open "notepad"\ntype "' + "word " * 280 + '"\n', "done")
     pauses = []
-    watcher = UserWatcher(lambda kind: (pauses.append(kind), agent.user_activity()), agent.stop)
+    watcher = UserWatcher(lambda kind: (pauses.append(kind), agent.user_activity(kind)), agent.stop)
     assert watcher.arm()
     try:
         agent.submit("write")

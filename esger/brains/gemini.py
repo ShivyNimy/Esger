@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 import time
 from collections.abc import AsyncIterator
@@ -106,20 +105,3 @@ class Gemini(HttpBrain):
             else:
                 error.retry_after = float(delay[1]) + 0.5 if delay else 20
         return error
-
-
-async def transcribe(http: httpx.AsyncClient, key: str, wav: bytes, base: str = Gemini.base) -> str:
-    from .base import Part
-
-    body = {
-        "contents": [
-            {"role": "user", "parts": [{"inlineData": {"mimeType": "audio/wav", "data": Part("audio", data=wav).b64}}]}
-        ]
-    }
-    reply = await http.post(
-        f"{base}/models/gemini-transcribe-1:generateContent", json=body, headers={"x-goog-api-key": key}, timeout=30
-    )
-    if reply.status_code >= 400:
-        raise BrainError(f"Speech recognition failed (error {reply.status_code}).")
-    parts = json.loads(reply.text).get("candidates", [{}])[0].get("content", {}).get("parts", [])
-    return "".join(p.get("text", "") for p in parts).strip()

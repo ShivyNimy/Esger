@@ -295,6 +295,10 @@ CountClipboardFormats = _bind(user32, "CountClipboardFormats", C.c_int)
 ShellExecuteW = _bind(
     shell32, "ShellExecuteW", W.HINSTANCE, W.HWND, W.LPCWSTR, W.LPCWSTR, W.LPCWSTR, W.LPCWSTR, C.c_int
 )
+SHGetKnownFolderPath = _bind(
+    shell32, "SHGetKnownFolderPath", C.c_long, C.c_char_p, W.DWORD, W.HANDLE, C.POINTER(W.LPWSTR)
+)
+CoTaskMemFree = _bind(C.WinDLL("ole32"), "CoTaskMemFree", None, C.c_void_p)
 timeBeginPeriod = _bind(winmm, "timeBeginPeriod", W.UINT, W.UINT)
 
 

@@ -258,6 +258,7 @@ class FakeFace:
         self.states: list[str] = []
         self.questions: list = []
         self.shapes: list = []
+        self.acted: list[tuple[str, str]] = []
 
     def state(self, name, detail="") -> None:
         self.states.append(name)
@@ -265,7 +266,8 @@ class FakeFace:
     def said(self, kind, text) -> None:
         self.lines.append((kind, text))
 
-    def acting(self, action, x, y) -> None: ...
+    def acting(self, action, name) -> None:
+        self.acted.append((action.verb, name))
 
     def draw(self, shape) -> None:
         self.shapes.append(shape)

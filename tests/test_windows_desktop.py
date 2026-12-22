@@ -183,6 +183,9 @@ def test_user_mouse_and_keys_are_noticed_immediately(desk, watcher):
     inject(w.INPUT_KEYBOARD, vk=0x10)
     inject(w.INPUT_KEYBOARD, vk=0x10, flags=w.KEYEVENTF_KEYUP)
     assert until(lambda: seen, 1) and seen[0][0] == "keyboard"
+    seen.clear()
+    inject(w.INPUT_MOUSE, flags=w.MOUSEEVENTF_WHEEL)
+    assert until(lambda: seen, 1) and seen[0][0] == "click"
 
 
 def test_tiny_mouse_jitter_is_ignored(watcher):

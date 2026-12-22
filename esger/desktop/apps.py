@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import ctypes as C
 import os
 import re
 import threading
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,9 +17,12 @@ _URL = re.compile(r"^(https?://|mailto:|ms-settings:)\S+$", re.I)
 _DOMAIN = re.compile(
     r"^(?:[a-z0-9-]+\.)+(?:com|org|net|in|io|ai|dev|edu|gov|co|app|me|info|tv|uk|us)(?:[/?#]\S*)?$", re.I
 )
+# OneDrive and company policies move these, so ask Windows where they are.
 _FOLDERS = {
-    "desktop": "Desktop", "documents": "Documents", "downloads": "Downloads", "pictures": "Pictures",
-    "music": "Music", "videos": "Videos", "home": "",
+    "desktop": "B4BFCC3A-DB2C-424C-B029-7FE99A87C641", "documents": "FDD39AD0-238F-46AF-ADB4-6C85480369C7",
+    "downloads": "374DE290-123F-4565-9164-39C4925E467B", "pictures": "33E28130-4E1E-4676-835A-98395C3BC3BB",
+    "music": "4BD8D571-6D19-48D3-BE97-422220080E43", "videos": "18989B1D-99B5-455B-841C-AB7C74E4DDFC",
+    "home": "5E6C858F-0E22-4760-9AFE-EA3317B67173",
 }  # fmt: skip
 # Everyday names that don't match the Start menu entry.
 _ALIASES = {
@@ -38,6 +43,20 @@ class Target:
     kind: str  # "url", "path" or "app"
     launch: str
     label: str
+
+
+def known_folder(name: str) -> str:
+    found = w.W.LPWSTR()
+    if w.SHGetKnownFolderPath(uuid.UUID(_FOLDERS[name]).bytes_le, 0, None, C.byref(found)) != 0:
+        return str(Path.home() / name.capitalize())
+    try:
+        return found.value or ""
+    finally:
+        w.CoTaskMemFree(found)
+
+
+def known_folders() -> dict[str, str]:
+    return {name: known_folder(name) for name in _FOLDERS}
 
 
 def _words(text: str) -> list[str]:
@@ -102,7 +121,7 @@ def resolve(what: str, catalog: AppCatalog) -> Target:
         return Target("url", "https://" + what, what)
     key = what.lower()
     if key in _FOLDERS:
-        return Target("path", str(Path.home() / _FOLDERS[key]), what)
+        return Target("path", known_folder(key), what)
     expanded = os.path.expandvars(os.path.expanduser(what))
     if re.match(r"^([a-z]:[\\/]|\\\\)", expanded, re.I):
         if not os.path.exists(expanded):
