@@ -62,7 +62,7 @@ def decrypt(stored: str) -> str:
 
 @dataclass
 class Settings:
-    provider: str = "gemini"
+    provider: str = "anthropic"
     keys: dict[str, str] = field(default_factory=dict)
     models: dict[str, str] = field(default_factory=dict)
     url: str = ""  # for the "local" provider
@@ -82,7 +82,7 @@ class Settings:
 
     @property
     def ready(self) -> bool:
-        return self.provider == "local" or bool(self.key)
+        return self.provider in ("esger", "local") or bool(self.key)
 
     def save(self, path: Path | None = None) -> None:
         path = path or folder() / "settings.json"

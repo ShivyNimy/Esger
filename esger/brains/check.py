@@ -9,6 +9,7 @@ import time
 from PIL import Image, ImageDraw, ImageFont
 
 from .base import Brain, BrainError, Message, Part
+from .esger1 import Esger1
 
 
 def _picture(number: str) -> bytes:
@@ -21,6 +22,8 @@ def _picture(number: str) -> bytes:
 
 async def check(brain: Brain) -> tuple[bool, str]:
     """(usable, what to tell the user)"""
+    if isinstance(brain, Esger1):
+        return await _check_built_in(brain)
     number = str(random.randint(100, 999))
     question = (
         "Which number is in the picture? Answer with the number only." if brain.sees else "Answer with the word ready."
@@ -43,3 +46,18 @@ async def check(brain: Brain) -> tuple[bool, str]:
             f"{speed} But it can't read pictures, so it would be working half blind. Pick a model that takes images.",
         )
     return True, f"It works. {speed}"
+
+
+async def _check_built_in(brain: Esger1) -> tuple[bool, str]:
+    """Esger-1.0 reads requests, not instructions, so it gets a request: a sum with a known answer."""
+    a, b = random.randint(12, 99), random.randint(12, 99)
+    reply = ""
+    started = time.perf_counter()
+    try:
+        async for text in brain.stream("", [Message("user", asked=[f"what is {a} times {b}"])]):
+            reply += text
+    except BrainError as error:
+        return False, str(error)
+    if f"{a * b:,}" not in reply:
+        return False, f"Esger-1.0 loaded, but got {a} times {b} wrong. Its weights file may be damaged."
+    return True, f"It works. Esger-1.0 answered in {time.perf_counter() - started:.1f} s."
