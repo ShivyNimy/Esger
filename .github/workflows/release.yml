@@ -1,0 +1,55 @@
+name: Release
+
+# Builds Esger.exe and publishes it as a downloadable Release asset.
+# Run manually (Actions > Release > Run workflow) or by pushing a v* tag.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag, e.g. v0.1.0"
+        required: true
+        default: "v0.1.0"
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]" pyinstaller
+      - run: python tools/build.py
+      - name: Zip the app
+        shell: bash
+        run: |
+          python -c "import shutil; shutil.make_archive('Esger-windows', 'zip', 'dist', 'Esger')"
+          du -sh Esger-windows.zip dist/Esger
+      - name: Publish the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version }}
+          SHA: ${{ github.sha }}
+        run: |
+          notes="Windows 10 (build 19041+) or Windows 11, 64-bit. Unzip, run Esger\\Esger.exe (keep the whole folder together). First run opens Settings: paste a Google Gemini key (free tier) or another provider key, then press Try it out."
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" Esger-windows.zip --clobber
+          else
+            gh release create "$TAG" Esger-windows.zip --target "$SHA" --repo "$GITHUB_REPOSITORY" --title "Esger $TAG" --notes "$notes"
+          fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,assets -q '"\(.url)\n" + (.assets[] | .url)'
