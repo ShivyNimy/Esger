@@ -202,9 +202,9 @@ class Reader:
         if get(P_PASSWORD):
             states.append("password")
         elif role in _HAS_VALUE:
-            value = self._value(node)
+            value = self._value(node) or _clean(self._text(node, 400), 400)
         elif role == "document" and get(P_FRAMEWORK) != "Chrome":
-            value = _clean(self._text(node, 400), 400)
+            value = _clean(self._value(node) or self._text(node, 400), 400)
 
         key = tuple(get(P_RUNTIME_ID) or ()) or (role, name, rect)
         return Element(self._id_for(key), role, name, shown, value, tuple(states), hwnd, interactive, node)

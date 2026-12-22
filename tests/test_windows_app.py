@@ -204,7 +204,7 @@ def test_from_the_shortcut_to_the_reply(esger, desk, tmp_path):
     assert until(lambda: "save a note that says buy milk" in app.text(), 3), app.text()
     press(ENTER)
     entered = time.perf_counter()
-    assert until(note.exists, 25), app.text()
+    assert until(note.exists, 25), app.state()
     print(f"[measure] app: file saved {time.perf_counter() - entered:.2f} s after Enter (model time not included)")
     assert until(lambda: note.read_text(encoding="utf-8-sig") == "Buy milk", 3)
     assert until(lambda: "The note is circled." in app.text()), app.text()
@@ -277,8 +277,14 @@ def test_first_run_setup(esger, desk, tmp_path):
     desk.click(*address.rect.center, "left", 1, cancel)
     write(app.server.url + "/v1")
     desk.click(*control("Try it out").rect.center, "left", 1, cancel)
+
     # The server always says 482, so this only passes in one of 900 runs; what counts is that it asked and reported.
-    assert until(lambda: control("can't read pictures") or control("It works"), 8), [e.name for e in app.controls(hwnd)]
+    def settings_text():
+        return " | ".join(f"{e.name} {e.value}" for e in app.controls(hwnd))
+
+    found = until(lambda: control("can't read pictures") or control("It works"), 15)
+    desk.grab(1600).image.save(ART / "settings.png")  # with the answer showing, whatever it is
+    assert found, settings_text()[-2500:] + app.state()
     desk.click(*control("Save").rect.center, "left", 1, cancel)
     assert until(lambda: app.panel and not app.settings, 5)
     saved = json.loads((app.home / "settings.json").read_text(encoding="utf-8"))

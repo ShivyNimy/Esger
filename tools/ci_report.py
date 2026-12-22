@@ -36,10 +36,15 @@ def picture(path: str) -> None:
     from PIL import Image
 
     image = Image.open(path).convert("RGB")
-    for quality in (70, 55, 40, 30, 20, 10):
-        out = io.BytesIO()
-        image.save(out, "WEBP", quality=quality, method=6)
-        text = base64.b64encode(out.getvalue()).decode()
+    text = ""
+    for width in (1024, 880, 760, 640, 520):
+        scaled = image if width >= image.width else image.resize((width, round(image.height * width / image.width)))
+        for quality in (65, 50, 38, 28, 18, 10):
+            out = io.BytesIO()
+            scaled.save(out, "WEBP", quality=quality, method=6)
+            text = base64.b64encode(out.getvalue()).decode()
+            if len(text) <= LIMIT * MOST:
+                break
         if len(text) <= LIMIT * MOST:
             break
     pieces = [text[i : i + LIMIT] for i in range(0, len(text), LIMIT)][:MOST]
