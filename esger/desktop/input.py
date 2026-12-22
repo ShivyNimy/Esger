@@ -69,7 +69,6 @@ class InputDevice:
         self.pointer = pointer
         self._held_keys: list[int] = []
         self._held_button: str | None = None
-        self.last_position: tuple[int, int] | None = None
         w.timeBeginPeriod(1)
 
     # -- mouse -----------------------------------------------------------------
@@ -82,7 +81,6 @@ class InputDevice:
         nx = ((x - left) * 65536 + width - 1) // width
         ny = ((y - top) * 65536 + height - 1) // height
         _send([_mouse(w.MOUSEEVENTF_MOVE | w.MOUSEEVENTF_ABSOLUTE | w.MOUSEEVENTF_VIRTUALDESK, nx, ny)])
-        self.last_position = (x, y)
 
     def move(self, x: int, y: int, cancel: Cancel, duration: float | None = None) -> None:
         duration = POINTER_SPEED[self.pointer] if duration is None else duration
@@ -199,10 +197,3 @@ class InputDevice:
         if self._held_button:
             _send([_mouse(_BUTTONS[self._held_button][1])])
             self._held_button = None
-
-    def user_moved_pointer(self) -> bool:
-        """True if the pointer isn't where we left it, whatever device moved it."""
-        if self.last_position is None:
-            return False
-        x, y = cursor()
-        return math.hypot(x - self.last_position[0], y - self.last_position[1]) > 6

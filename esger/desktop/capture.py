@@ -10,7 +10,6 @@ from PIL import Image
 from . import win32 as w
 from .base import DesktopError, Frame, Rect
 
-THUMB = (96, 54)
 
 
 class _Surface:
@@ -82,10 +81,10 @@ class ScreenGrabber:
             image = image.resize(view, Image.Resampling.BILINEAR, reducing_gap=1.5)
         return Frame(image=image, area=area)
 
-    def thumbnail(self, area: Rect) -> bytes:
-        """A tiny grey copy of the screen, only good for noticing change."""
-        raw = self._blit(area, THUMB)
-        return Image.frombuffer("RGB", THUMB, raw, "raw", "BGRX", 0, 1).convert("L").tobytes()
+    def thumbnail(self, area: Rect) -> Image.Image:
+        """A quarter-size grey copy of the screen, only good for noticing change."""
+        size = (area.width // 4, area.height // 4)
+        return Image.frombuffer("RGB", size, self._blit(area, size), "raw", "BGRX", 0, 1).convert("L")
 
 
 def monitor_area(hwnd: int | None) -> Rect:

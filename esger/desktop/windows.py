@@ -7,7 +7,7 @@ import os
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Iterator
+from typing import Any, Iterator
 
 from . import apps, uia
 from . import win32 as w
@@ -70,11 +70,25 @@ class WindowsDesktop:
     def _area(self) -> Rect:
         return monitor_area(self._active_hwnd() or None)
 
-    def grab(self, max_side: int = 1440) -> Frame:
-        return self._grabber.frame(self._area(), max_side)
+    def grab(self, max_side: int = 1440, area: Rect | None = None) -> Frame:
+        return self._grabber.frame(area or self._area(), max_side)
 
-    def thumbnail(self) -> bytes:
+    def thumbnail(self) -> Any:
         return self._grabber.thumbnail(self._area())
+
+    def sync(self) -> None:
+        """Wait until the active app has worked through the input it was sent (or is clearly stuck)."""
+        if hwnd := w.GetForegroundWindow():
+            w.SendMessageTimeoutW(hwnd, 0, 0, 0, w.SMTO_ABORTIFHUNG, 300, None)
+
+    def focused(self) -> Element | None:
+        """The control that has the keyboard."""
+        if self.is_own(w.GetForegroundWindow() or 0):
+            return None
+        try:
+            return self._on_uia(lambda r: r.focused(), 0.7)
+        except TimeoutError:
+            return None
 
     def _on_uia(self, fn, timeout: float):
         def job():
@@ -335,12 +349,8 @@ class WindowsDesktop:
     def release_all(self) -> None:
         self.input.release_all()
 
-    def user_moved_pointer(self) -> bool:
-        return self.input.user_moved_pointer()
-
     def new_task(self) -> None:
         """Start numbering controls from 1 again."""
-        self.input.last_position = None
         if self._reader is not None:
             try:
                 self._on_uia(lambda r: r.forget_ids(), 1.0)

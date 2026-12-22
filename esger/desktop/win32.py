@@ -263,6 +263,10 @@ GetMessageW = _bind(user32, "GetMessageW", W.BOOL, C.POINTER(W.MSG), W.HWND, W.U
 DispatchMessageW = _bind(user32, "DispatchMessageW", LRESULT, C.POINTER(W.MSG))
 PostMessageW = _bind(user32, "PostMessageW", W.BOOL, W.HWND, W.UINT, W.WPARAM, W.LPARAM)
 SendMessageW = _bind(user32, "SendMessageW", LRESULT, W.HWND, W.UINT, W.WPARAM, W.LPARAM)
+SendMessageTimeoutW = _bind(
+    user32, "SendMessageTimeoutW", LRESULT, W.HWND, W.UINT, W.WPARAM, W.LPARAM, W.UINT, W.UINT, C.c_void_p
+)
+SMTO_ABORTIFHUNG = 0x2
 RegisterHotKey = _bind(user32, "RegisterHotKey", W.BOOL, W.HWND, C.c_int, W.UINT, W.UINT)
 UnregisterHotKey = _bind(user32, "UnregisterHotKey", W.BOOL, W.HWND, C.c_int)
 RegisterRawInputDevices = _bind(

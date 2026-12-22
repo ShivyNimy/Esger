@@ -224,6 +224,18 @@ class Reader:
         except Exception:  # noqa: BLE001 - no text support
             return ""
 
+    def focused(self) -> Element | None:
+        try:
+            node = self.uia.GetFocusedElementBuildCache(self.cache)
+        except Exception:  # noqa: BLE001 - nothing has the keyboard
+            return None
+        get = node.GetCachedPropertyValue
+        role = ROLES.get(get(P_TYPE), "")
+        r = node.CachedBoundingRectangle
+        states = ("focused", "password") if get(P_PASSWORD) else ("focused",)
+        value = self._value(node) if role in _HAS_VALUE and not get(P_PASSWORD) else ""
+        return Element(0, role, _clean(get(P_NAME)), Rect(r.left, r.top, r.right, r.bottom), value, states, handle=node)
+
     def locate(self, node: Any) -> Rect | None:
         """Where the control is right now, or None if it is gone."""
         try:

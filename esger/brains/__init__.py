@@ -1,0 +1,29 @@
+from .anthropic import Anthropic
+from .base import SPEEDS, Brain, BrainError, Message, Part
+from .compatible import Compatible
+from .gemini import Gemini
+from .openai import OpenAI
+
+PROVIDERS = {
+    "gemini": "Google Gemini (has a free tier)",
+    "openai": "OpenAI (GPT-6.1 Terra, the model behind Skydive)",
+    "anthropic": "Anthropic Claude",
+    "local": "On this PC or another server (Ollama, LM Studio…)",
+}
+
+
+def make_brain(provider: str, key: str, model: str = "", speed: str = "default", url: str = "", sees: bool = True) -> Brain:
+    if speed not in SPEEDS:
+        speed = "default"
+    if provider == "gemini":
+        return Gemini(key, model, speed, url)
+    if provider == "openai":
+        return OpenAI(key, model, speed, url)
+    if provider == "anthropic":
+        return Anthropic(key, model, speed, url)
+    if provider == "local":
+        return Compatible(key, model or "qwen3.8:27b", speed, url, sees)
+    raise BrainError(f'Unknown provider "{provider}".', "key")
+
+
+__all__ = ["PROVIDERS", "SPEEDS", "Brain", "BrainError", "Message", "Part", "make_brain"]
