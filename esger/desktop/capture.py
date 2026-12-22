@@ -11,7 +11,6 @@ from . import win32 as w
 from .base import DesktopError, Frame, Rect
 
 
-
 class _Surface:
     """A reusable 32-bit bitmap to blit the screen into."""
 

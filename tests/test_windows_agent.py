@@ -42,7 +42,7 @@ PAGE = """<!doctype html><meta charset=utf-8><title>Order form</title>
 setTimeout(()=>{late.hidden=false},1500);
 late.onclick=()=>{late.textContent='Address opened'};
 let n=0; for(let i=0;i<60;i++){const b=document.createElement('button');b.type='button';b.textContent='K'+i;
-b.onclick=()=>{n++;document.title='Order form '+n};keys.append(b)}
+b.onclick=()=>{n++;document.title='Order form '+n;navigator.sendBeacon('/hit',b.textContent)};keys.append(b)}
 </script>"""
 
 
@@ -70,6 +70,9 @@ def site():
 
         def do_POST(self):
             data = self.rfile.read(int(self.headers["Content-Length"])).decode()
+            if self.path == "/hit":
+                got.setdefault("hits", []).append(data)
+                return self._send("")
             got.update({k: v[0] for k, v in parse_qs(data).items()})
             self._send("<title>Thank you</title><h1>Order received</h1><p>Your number is 48213.</p>")
 
@@ -113,7 +116,7 @@ def show(name, desk, brain, face, agent):
     for messages in brain.asked[1:]:
         print(messages[-1].text[:2500], "\n---")
     for t in agent.timings:
-        print(f"look {t.look * 1000:.0f} ms, first action {t.first_action * 1000:.0f} ms, step {t.total * 1000:.0f} ms, {t.actions} actions")
+        print(f"[measure] {name}: look {t.look * 1000:.0f} ms, first action after {t.first_action * 1000:.0f} ms, {t.actions} actions in {t.total * 1000:.0f} ms")
 
 
 async def test_writes_and_saves_a_note(desk, tmp_path):
@@ -157,14 +160,20 @@ async def test_fills_a_web_form(desk, browser):
 
 
 async def test_clicks_per_minute(desk, browser):
-    script = 'focus "Order form"\nwait "K0"\n' + "".join(f'click "K{i}"\n' for i in range(30))
+    """Starts right after the page opens, so the page shifts its layout in the middle of it."""
+    keys = [f"K{i}" for i in range(40)]
+    script = 'focus "Order form"\nwait "K0"\n' + "".join(f'click "{k}"\n' for k in keys)
     agent, face, brain = make(desk, script, "done")
     await ask(agent)
     show("clicks", desk, brain, face, agent)
-    assert "Order form 30" in desk.foreground().title, "every click must land"
+    for _ in range(40):
+        if len(browser.get("hits", [])) >= len(keys):
+            break
+        await asyncio.sleep(0.05)
+    assert browser.get("hits") == keys, "every click must land on its own button, in order"
     step = agent.timings[0]
-    rate = 30 / (step.total - step.first_action) * 60
-    print(f"\n[measure] {rate:.0f} clicks a minute, each on a control found by name (model time not included)")
+    rate = len(keys) / (step.total - step.first_action) * 60
+    print(f"\n[measure] {rate:.0f} clicks a minute, each on a button found by name in Chrome (model time not included)")
 
 
 async def test_user_grabbing_the_mouse_pauses_everything(desk, tmp_path):

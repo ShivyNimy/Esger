@@ -30,6 +30,8 @@ class FakeDesktop:
         self.at = (0, 0)
         self.extra: list[Element] = []
         self.covered_by = 0
+        self.shift = 0  # how far the page jumps down while the pointer is on its way
+        self.offset = 0
         self._ids: dict[str, int] = {}
         self._lock = threading.RLock()
 
@@ -45,6 +47,7 @@ class FakeDesktop:
     def _el(self, name: str, role: str, x: int, y: int, w: int = 90, h: int = 30, **kw) -> Element:
         number = self._ids.setdefault(role + name + str(x), len(self._ids) + 1)
         states = tuple(kw.pop("states", ())) + (("focused",) if self.focus_on == name else ())
+        y += self.offset
         return Element(number, role, name, Rect(x, y, x + w, y + h), states=states, hwnd=kw.pop("hwnd", 1), **kw)
 
     def _elements(self) -> list[Element]:
@@ -145,6 +148,7 @@ class FakeDesktop:
 
     def move(self, x: int, y: int, cancel) -> None:
         self.at = (x, y)
+        self.offset, self.shift = self.offset + self.shift, 0
 
     def click(self, x: int, y: int, button: str, count: int, cancel) -> None:
         cancel.check()

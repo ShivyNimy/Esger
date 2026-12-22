@@ -70,6 +70,16 @@ async def test_numbers_and_points_hit_the_right_control():
     assert [e[1] for e in desk.log if e[0] == "click"] == ["Message", "Send"]
 
 
+@pytest.mark.parametrize("jump", [20, 60, 300])
+async def test_clicks_follow_a_page_that_shifts(jump):
+    """An advert loads above the button while the pointer is on its way to it."""
+    desk = FakeDesktop()
+    agent, _, _, _ = make('open "mail"\nclick "Send"\ndone', desktop=desk)
+    desk.shift = jump
+    await ask(agent)
+    assert [e[1] for e in desk.log if e[0] == "click"] == ["Send"] and desk.offset == jump
+
+
 async def test_greyed_out_controls_are_reported():
     agent, desk, _, brain = make('open "mail"\nclick "Greyed"\n', "done")
     await ask(agent)

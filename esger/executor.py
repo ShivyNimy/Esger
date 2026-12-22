@@ -301,9 +301,22 @@ class Executor:
         self._last_line = action.line
         return remark
 
+    def _aim(self, spot: Spot, cancel: Cancel) -> None:
+        """Put the pointer on the target, and follow it if the page shifts in the meantime."""
+        for _ in range(4):
+            self.desktop.move(spot.x, spot.y, cancel)
+            if not spot.element:
+                return
+            rect = self.desktop.locate(spot.element)
+            if rect and rect.contains(spot.x, spot.y):
+                return
+            moved = self._spot(spot.element, cancel)  # raises if it is gone
+            spot.x, spot.y = moved.x, moved.y
+
     def _click(self, plan: Plan, cancel: Cancel, button: str, clicks: int, pause: float = 0.03) -> None:
         spot = plan.spot
         assert spot
+        self._aim(spot, cancel)
         for n in range(plan.action.count):
             if n:
                 cancel.sleep(0.05)
@@ -342,6 +355,7 @@ class Executor:
                 raise DesktopError(f"{element.role} \"{element.name}\" isn't a text box, so fill won't work there.")
             if replace and not element:
                 raise DesktopError("fill needs a text box by number or name.")
+            self._aim(plan.spot, cancel)
             self.desktop.click(plan.spot.x, plan.spot.y, "left", 1, cancel)
             self.desktop.sync()
             cancel.sleep(0.03)
