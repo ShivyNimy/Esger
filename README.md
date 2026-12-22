@@ -1,1 +1,84 @@
 # Esger
+
+A desktop agent for Windows. Press the shortcut, say or type what you want — *“open my notes and write that the train leaves at 7:40”* — and watch it happen: Esger reads the screen like a person would (the controls by name, plus a screenshot), plans in plain words, and carries each step out while the plan is still arriving. It draws circles and arrows when it wants to show you something, answers out loud if you talked to it, and stops the moment you touch the mouse or keyboard.
+
+OpenAI's Skydive in ChatGPT is the inspiration. Skydive is not a separate model — it is a computer-use feature running on GPT-6.1 Terra — so Esger follows the same shape: a fast, careful harness around a strong vision model. The intelligence comes from the model *you* connect; Esger is the part that sees the screen, acts safely and quickly, and hands control back to you instantly. If you connect GPT-6.1 Terra, you are running on the same model Skydive uses.
+
+## Install
+
+Needs Windows 10 (build 19041 or newer) or Windows 11, 64-bit.
+
+**Option A — a built app (no Python needed).** On any Windows PC with Python 3.10+:
+
+```bat
+pip install -e . pyinstaller
+python tools\build.py
+```
+
+That produces `dist\Esger\Esger.exe`. Copy the `dist\Esger` folder anywhere and run it.
+
+**Option B — run from source.** Install Python 3.12 (from python.org, tick *“Add python.exe to PATH”*), then:
+
+```bat
+pip install -e .
+python -m esger
+```
+
+`pip install -e .` also puts an `esger` command on your PATH.
+
+## First run
+
+Esger opens its settings window because it needs a model to think with. Pick one:
+
+- **Google Gemini** (the default) — has a free tier, so you can start without paying. Get a key at [AI Studio](https://aistudio.google.com/apikey). Free limits are small (a few requests a minute, a handful a day on some models), and Esger automatically moves to the next free model when one runs out for the day.
+- **OpenAI** — paid; `gpt-6.1-terra` ($1/$5 per million tokens) is the model behind Skydive, and works here. `gpt-6-luna` is about ten times cheaper. Get a key at [platform.openai.com](https://platform.openai.com/api-keys).
+- **Anthropic Claude** — paid; `claude-haiku-5-5` is the cheapest strong option.
+- **On this PC** — any OpenAI-compatible server: Ollama, LM Studio, or llama.cpp. Nothing leaves your machine, but a model that can *see* and follow instructions on a screen needs real hardware — a 27B model (Ollama: `qwen3.8:27b`) wants a 24 GB graphics card; a 4B-class vision model such as Qwen3.5-4B (GGUF, via llama.cpp or LM Studio) runs on ordinary PCs and is noticeably less capable.
+
+Press **Try it out** to check the key with a picture Esger generates itself, then **Save**. Your key is stored in `%APPDATA%\Esger\settings.json`, encrypted by Windows (DPAPI) for your account only. You can also set `GEMINI_API_KEY`, `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` in the environment instead.
+
+## Using it
+
+- **Ctrl+Shift+Space** (changeable in settings) opens the panel, ready for typing. Type a request, or click the microphone and speak.
+- **Esc twice** within a second, the **Stop** button, or just taking the mouse/keyboard stops it at once. It keeps what you did and can carry on after.
+- The tray icon (bottom-right) holds *Open Esger*, *Start a new conversation*, *Settings* and *Quit*. There is also a “start with Windows” option.
+- One task from the terminal, with nothing on screen: `esger open notepad and write hello`
+
+## Safety
+
+Esger checks every action before running it, without asking the model:
+
+- **Asks first** (needs a typed or spoken yes): purchases, permanently deleting files, running terminal commands, changing security settings, opening programs inside Program Files by path.
+- **Goes ahead unless you stop it** (a few seconds to object): sending messages, posting, deleting.
+- **Refuses**: typing into password boxes.
+
+Esger's own windows are kept out of the screenshots it sends, so the model sees your apps, not Esger. Screenshots (and, for Gemini, the recording itself) go to the provider you chose — that's the point of connecting one. Errors are logged to `%APPDATA%\Esger\esger.log`; your requests and screens are not.
+
+## Honest limits
+
+- The model's quality is the ceiling. Esger's executor is fast (measured on a Windows test machine: hundreds of clicks a minute, thousands of characters a second) and one model reply can drive many steps, but a weak or free model will still make weak plans, and free tiers run out.
+- Esger takes one screenshot per model request rather than continuous video, and acts on speech after you pause. Skydive, with live video and a model tuned for the job, is smoother. With GPT-6.1 Terra connected, Esger is close in shape; it is not identical in speed.
+- Model size matters more than anything. Measured with Qwen3.5-4B on a CPU (no graphics card): about 45 seconds per look at the screen, correct answers to questions and simple drawings, but multi-step file tasks defeated it. On a decent cloud model the same tasks take seconds; on a 24 GB graphics card a 27B local model is far more capable than the 4B.
+- Windows only. It needs ordinary desktop apps that expose their controls (UI Automation); some games and canvas-heavy apps are seen only as pictures.
+
+## Development
+
+```bat
+pip install -e ".[dev]"
+pytest            # most tests run anywhere with pretend desktop/model
+ruff check .      # lint
+ruff format .
+```
+
+The real Windows behaviour is tested on GitHub Actions (`windows-latest`): real Notepad, Chrome forms, the shortcut, typing, Esc Esc, the built `Esger.exe`, and the microphone code with synthesized speech. To see a real model do real tasks on your own PC:
+
+```bat
+python tools\try_tasks.py            # uses the model from Esger's settings
+python tools\try_tasks.py note form  # only some tasks
+```
+
+It works in a temporary folder and checks the results itself (files written, forms submitted, answers correct).
+
+## License
+
+MIT — see the repository. Built as an independent project; not affiliated with OpenAI, Google or Anthropic. “Skydive” and “ChatGPT” are trademarks of their owners.

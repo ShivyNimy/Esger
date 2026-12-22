@@ -1,0 +1,56 @@
+"""Builds dist/Esger/Esger.exe, which runs on PCs without Python:
+
+pip install -e . pyinstaller
+python tools/build.py
+"""
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+BUILD = ROOT / "build"
+START = "import sys\n\nfrom esger.__main__ import main\n\nsys.exit(main())\n"
+
+
+def draw_icon(path: Path) -> None:
+    from PIL import Image
+    from PySide6.QtWidgets import QApplication
+
+    qt = QApplication([])
+    from esger.app import app_icon
+
+    png = path.with_suffix(".png")
+    app_icon(256).pixmap(256, 256).save(str(png))
+    Image.open(png).save(path, sizes=[(n, n) for n in (16, 24, 32, 48, 64, 256)])
+    del qt
+
+
+def main() -> None:
+    import PyInstaller.__main__
+
+    BUILD.mkdir(exist_ok=True)
+    (BUILD / "start.py").write_text(START, encoding="utf-8")
+    draw_icon(BUILD / "esger.ico")
+    PyInstaller.__main__.run(
+        [
+            str(BUILD / "start.py"),
+            "--name=Esger",
+            "--windowed",
+            "--noconfirm",
+            f"--icon={BUILD / 'esger.ico'}",
+            f"--paths={ROOT}",
+            f"--workpath={BUILD}",
+            f"--specpath={BUILD}",
+            f"--distpath={ROOT / 'dist'}",
+            # Loaded by name at run time, so PyInstaller can't see them.
+            "--hidden-import=comtypes.stream",
+            "--hidden-import=comtypes.client.dynamic",
+            "--exclude-module=tkinter",
+            "--exclude-module=numpy",
+        ]
+    )
+
+
+if __name__ == "__main__":
+    sys.exit(main())

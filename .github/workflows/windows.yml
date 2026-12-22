@@ -1,0 +1,115 @@
+name: Windows
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - name: Tests on a real Windows desktop
+        shell: bash
+        run: python -m pytest -v -rA -s 2>&1 | tee pytest.log; exit ${PIPESTATUS[0]}
+      - name: Report
+        if: always()
+        shell: bash
+        run: python tools/ci_report.py pytest.log
+      - name: Picture of the app
+        if: always()
+        shell: bash
+        run: test ! -f artifacts/app.png || python tools/ci_report.py --picture artifacts/app.png
+      - name: Picture of the shortcut test
+        if: always()
+        shell: bash
+        run: test ! -f artifacts/shortcut.png || python tools/ci_report.py --picture artifacts/shortcut.png
+      - name: Picture of the settings
+        if: always()
+        shell: bash
+        run: test ! -f artifacts/settings.png || python tools/ci_report.py --picture artifacts/settings.png
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-test-evidence
+          path: artifacts/
+          if-no-files-found: ignore
+
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]" pyinstaller
+      - run: python tools/build.py
+      - name: Use the built app
+        shell: bash
+        env:
+          ESGER_EXE: dist\Esger\Esger.exe
+        run: du -sh dist/Esger; python -m pytest -v -rA -s tests/test_windows_app.py 2>&1 | tee pytest.log; exit ${PIPESTATUS[0]}
+      - name: Report
+        if: always()
+        shell: bash
+        run: python tools/ci_report.py pytest.log
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Esger-for-Windows
+          path: dist/Esger/
+
+  # A small open model does real tasks. Slow on a processor, so only when the commit message asks for it.
+  real-model:
+    if: contains(github.event.head_commit.message, '[real model]')
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      MODEL: lmstudio-community/Qwen3.5-4B-GGUF:Q4_K_M
+      LLAMA: b13602
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e .
+      - name: Real tasks
+        shell: bash
+        run: |
+          curl -sSL -o llama.zip "https://github.com/ggml-org/llama.cpp/releases/download/$LLAMA/llama-$LLAMA-bin-win-cpu-x64.zip"
+          7z x -y -ollama llama.zip > /dev/null
+          SERVER=$(find llama -name llama-server.exe | head -1)
+          "$SERVER" -hf "$MODEL" --port 8080 -c 16384 -t 4 --parallel 1 --jinja > llama.log 2>&1 &
+          for i in $(seq 150); do curl -sf http://127.0.0.1:8080/health > /dev/null && break; sleep 4; done
+          curl -sf http://127.0.0.1:8080/health || { tail -30 llama.log > tasks.log; exit 1; }
+          python tools/try_tasks.py --provider local --url http://127.0.0.1:8080/v1 --model qwen --limit 600 2>&1 | tee tasks.log
+          exit ${PIPESTATUS[0]}
+      - name: What the model did
+        if: always()
+        shell: bash
+        run: python tools/ci_report.py --whole tasks.log
+      - name: Speed of the model
+        if: always()
+        shell: bash
+        run: grep -E "prompt eval time|       eval time|image .*(processed|encoded)|error" llama.log | tail -40 > speed.log; python tools/ci_report.py --whole speed.log
