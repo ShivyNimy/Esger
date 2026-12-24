@@ -112,7 +112,7 @@ def test_how_well_it_reads(desk, painted, tmp_path):
         near = max(seen, key=lambda s: SequenceMatcher(None, s, words).ratio(), default="")
         right += near == words
         if near != words:
-            print(f"{line} read as {near!r}")
+            print(f"[measure] {line} read as {near!r}")
     print(f"\n[measure] {right} of {len(WORDS)} lines of real Windows text read exactly; a look took "
           f"{times[0]:.0f} ms, then {sorted(times[1:])[2]:.0f} ms with nothing new")  # fmt: skip
     assert right >= 0.7 * len(WORDS)

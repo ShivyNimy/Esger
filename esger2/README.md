@@ -70,13 +70,13 @@ Exactly right:
 
 The new sets were written before any 2.3 training data and not used to tune it. Many of the new requests need commands that 2.2 doesn't have, so expect a smaller difference in daily use. The other sets are no longer a fair measure, as their misses guided earlier versions. One label in `training/test.tsv` changed: “turn on bluetooth” now means the switch, not just its page in Settings. After these scores were taken, a rule was added outside the network for buttons that are named without “click”; the scores don't include it.
 
-The eyes read 93.8% of lines exactly right in four font families they never trained on (1.1% of characters wrong). Those are made-up lines like the training ones, about a sixth of them random characters.
+The eyes read 93.8% of lines exactly right in four font families they never trained on (1.1% of characters wrong). Those are made-up lines like the training ones, about a sixth of them random characters. On a real Windows desktop (GitHub's test machine), they read 25 of 30 lines exactly, in 12 fonts at sizes from 9 to 12.
 
 We wrote all test requests ourselves, along with the training phrases, so this is not independent testing. The trainer skips any generated request that is word for word in a test file.
 
 ## Speed
 
-Inside the program, a typical request takes 0.5 ms and a very long one 1 ms (medians, one 2.6 GHz Xeon core, AVX-512; 0.6 and 1.7 ms with AVX2 only), the same as 2.2. Reading a full 1920x1080 screen of 73 lines takes 28 ms on two cores, and 15 ms if nothing on it changed. In a simulated app, looking again before every click, Esger made about 290 clicks a minute, and 830 when one look was enough. Real apps react more slowly than the simulated one.
+Inside the program, a typical request takes 0.5 ms and a very long one 1 ms (medians, one 2.6 GHz Xeon core, AVX-512; 0.6 and 1.7 ms with AVX2 only), the same as 2.2. Reading a full 1920x1080 screen of 73 lines takes 28 ms on two cores, and 15 ms if nothing on it changed. In a simulated app, looking again before every click, Esger made about 290 clicks a minute, and 830 when one look was enough. Real apps react more slowly than the simulated one. On that test machine, with a real window that only shows a picture, “click options, then sound, then back” took 0.7 seconds in all; “turn off transparency effects”, through Windows' own settings, took 2 to 3 seconds.
 
 ## Known misses
 

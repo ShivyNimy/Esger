@@ -44,6 +44,10 @@ jobs:
         if: always()
         shell: bash
         run: test ! -f artifacts/shortcut.png || python tools/ci_report.py --picture artifacts/shortcut.png
+      - name: Picture of the reading test
+        if: always()
+        shell: bash
+        run: test ! -f artifacts/reading.png || python tools/ci_report.py --picture artifacts/reading.png
       - name: Picture of the settings
         if: always()
         shell: bash
