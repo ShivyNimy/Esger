@@ -32,6 +32,9 @@ ABOUT = {
     "esger": "Esger's own model. It runs on this PC, needs no key or internet, and nothing you say leaves your PC. "
     "It handles simple commands: opening apps and sites, typing, saving, searching, clicking things by name, "
     "volume, windows and sums. It can't understand pictures or answer questions about your screen.",
+    "esger2": "Esger's own newer model, written in Rust. Like Esger-1.0 it runs on this PC, needs no key or internet, and "
+    "handles simple commands. It answers several times faster and works out which button or box you mean from the "
+    "list of controls on screen. It can't understand pictures or answer questions about your screen.",
     "gemini": "Get a free key at <a style='color:#FF9A7A' href='https://aistudio.google.com/apikey'>aistudio.google.com/apikey</a>. "
     "On the free tier there are daily limits, and Google may use what Esger sends, including pictures of your screen, "
     "to improve its products. With billing turned on, the limits are higher and Google doesn't use it that way.",
@@ -47,6 +50,7 @@ ABOUT = {
 }
 DEFAULT_MODEL = {
     "esger": "esger-1.0",
+    "esger2": "esger-2.0",
     "gemini": "gemini-helium",
     "openai": "gpt-6.1-terra",
     "anthropic": "claude-fable-5-2",
@@ -282,7 +286,7 @@ class SettingsWindow(QWidget):
         for part in (self.url, self.url.caption, self.sees):
             part.setVisible(name == "local")
         for part in (self.key, self.key.caption, self.model, self.model.caption, self.speed, self.speed.caption):
-            part.setVisible(name != "esger")  # nothing to fill in for the built-in model
+            part.setVisible(name not in ("esger", "esger2"))  # nothing to fill in for the built-in models
         self.result.setText("")
 
     def _remember(self) -> None:
@@ -313,7 +317,7 @@ class SettingsWindow(QWidget):
             self._report(False, "Paste an API key first.")
             return
         self.test.setEnabled(False)
-        question = "a sum" if settings.provider == "esger" else "it to read a picture"
+        question = "a sum" if settings.provider in ("esger", "esger2") else "it to read a picture"
         self._report(True, f"Asking {question}…", done=False)
         self.try_out(settings, self._report)
 

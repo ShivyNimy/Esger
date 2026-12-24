@@ -2,9 +2,13 @@
 
 pip install -e . pyinstaller
 python tools/build.py
+
+Esger-2.0 is included if Rust is installed.
 """
 
 import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -25,6 +29,17 @@ def draw_icon(path: Path) -> None:
     app_icon(256).pixmap(256, 256).save(str(png))
     Image.open(png).save(path, sizes=[(n, n) for n in (16, 24, 32, 48, 64, 256)])
     del qt
+
+
+def build_esger2() -> list[str]:
+    """Esger-2.0 is a Rust program of its own, which the app starts."""
+    if not shutil.which("cargo"):
+        print("Rust isn't installed (rustup.rs), so this app comes without Esger-2.0.")
+        return []
+    subprocess.run(["cargo", "build", "--release"], cwd=ROOT / "esger2", check=True)
+    from esger.brains.esger2 import PLACES
+
+    return [f"--add-binary={PLACES[-1]}{os.pathsep}esger/brains"]
 
 
 def main() -> None:
@@ -50,6 +65,7 @@ def main() -> None:
             "--hidden-import=comtypes.client.dynamic",
             "--exclude-module=tkinter",
             f"--add-data={weights}{os.pathsep}esger/brains/esger1",  # Esger-1.0, the built-in model
+            *build_esger2(),
         ]
     )
 

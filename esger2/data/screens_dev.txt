@@ -1,0 +1,62 @@
+# Hand-written screens used while building Esger-2.0, to find weak spots. The score to trust is screens_test.txt.
+# A screen is what Esger sends the model; then "? request <TAB> command <TAB> the control it means" (none = not there, or unclear).
+@ login page
+Active window: "Sign in - Google Chrome" (chrome.exe)
+Controls:
+1 button "Back" 20,60
+2 button "Reload" 60,60
+3 edit "Address and search bar" 400,60 = "accounts.example.com"
+4 text "Welcome back" 640,200
+5 edit "Email" 640,280
+6 edit "Password" [password] 640,340
+7 checkbox "Keep me signed in" [off] 560,390
+8 button "Sign in" 640,440
+9 link "Forgot password?" 640,490
+10 link "Create an account" 640,520
+? click sign in	CLICK	8
+? press the login button	CLICK	8
+? put priya@example.com in the email box	FILL	5
+? tick keep me signed in	CLICK	7
+? click forgot password	CLICK	9
+? click the download button	CLICK	none
+? click the checkbox	CLICK	7
+@ files
+Active window: "Documents - File Explorer" (explorer.exe)
+Controls:
+11 button "Minimize" 1300,10
+12 button "Maximize" 1340,10
+13 button "Close" 1380,10
+14 button "New" 60,60
+15 button "Cut" 120,60
+16 button "Delete" 180,60
+17 edit "Search Documents" 1200,100
+18 listitem "budget.xlsx" 400,200
+19 listitem "Invoices" 400,240
+20 listitem "notes.txt" 400,280
+21 listitem "photo of dog.png" 400,320
+22 treeitem "Downloads" 100,300
+? double click the invoices folder	DOUBLE	19
+? right click on notes	RIGHT	20
+? click the x	CLICK	13
+? click the bin icon	CLICK	16
+? click the last file	CLICK	21
+? show me where the search box is	SHOW	17
+@ list with repeated names
+Active window: "Contacts" (contacts.exe)
+Controls:
+30 text "Asha" 200,150
+31 button "Edit" 600,150
+32 button "Delete" 700,150
+33 text "Rohan" 200,200
+34 button "Edit" 600,200
+35 button "Delete" 700,200
+36 text "Meena" 200,250
+37 button "Edit" 600,250
+38 button "Delete" 700,250
+39 button "Add contact" 700,320
+? click the second delete button	CLICK	35
+? click the last edit	CLICK	37
+? click the first edit button	CLICK	31
+? click delete	CLICK	none
+? click add contact	CLICK	39
+? click the plus button	CLICK	39
