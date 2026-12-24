@@ -102,12 +102,15 @@ const FREE: [&str; 2] = ["text", "value"]; // a trailing "please" or "bro" would
 const QUOTABLE: [&str; 6] = ["text", "query", "filename", "value", "control", "video"];
 const KEY_WORDS: [&str; 12] =
     ["delete", "enter", "tab", "escape", "space", "home", "end", "insert", "back", "windows", "shift", "ctrl"];
+/// Between "when it says ready" and what to do then.
+const THEN: [&str; 5] = [" ", " ", ", ", ", ", " then "];
 const NUMBERS: [(&str, usize); 12] = [
     ("two", 2), ("three", 3), ("four", 4), ("five", 5), ("six", 6), ("seven", 7), ("eight", 8), ("nine", 9),
     ("ten", 10), ("twelve", 12), ("fifteen", 15), ("twenty", 20),
 ];
 /// Commands that don't make sense inside a longer request.
-const ALONE: [&str; 13] = [
+const ALONE: [&str; 15] = [
+    "AGAIN", "AGAIN count",
     "NAME filename", "NAME path", "HELLO", "THANKS", "WHO", "HELP", "STOP", "OPEN", "GOOGLE", "TYPE", "CLICK",
     "DOUBLE", "RIGHT",
 ];
@@ -193,7 +196,7 @@ impl Maker {
                     let slots: Words = slots.collect();
                     let counted = slots.contains(&"count");
                     assert!(!counted || vocab().may_repeat(intent), "{key} can't repeat");
-                    (intent, slots.into_iter().filter(|s| *s != "count").collect(), counted)
+                    (intent, slots.into_iter().filter(|s| !["count", "first"].contains(s)).collect(), counted)
                 });
                 by_key.insert(key, families.len());
                 families.push(Family { key, commands: commands.collect(), weight: weight.parse().unwrap(), templates: vec![] });
@@ -333,6 +336,7 @@ impl Maker {
         let at = format!("{}:{}", r.range(1, 12), r.pick(&["00", "15", "30", "45"]));
         let when = r.pick(&["tomorrow", "today", "tonight", "on Monday", "at 5", "", "next week", "soon"]);
         let when = if when.is_empty() { format!("at {at}") } else { when.to_string() };
+        let greeting = r.pick(&["hello", "hi", "hey", n.as_str(), a]).to_string();
         let mut s = one_of!(r,
             |r: &mut Rng| format!("{} {who}", r.pick(&["hello", "hi", "hey", "dear", "good morning"])),
             |_: &mut Rng| format!("I will {v} the {n} {when}"), |_: &mut Rng| format!("{v} {n} and {m}"),
@@ -342,7 +346,7 @@ impl Maker {
             |_: &mut Rng| format!("thank you for the {n}."), |_: &mut Rng| format!("see you {when}"),
             |_: &mut Rng| format!("don't forget to {v} the {n}"), |r: &mut Rng| format!("{} {n}s", r.range(2, 50)),
             |r: &mut Rng| format!("my {n} is {}", r.range(100, 99999)), |r: &mut Rng| self.words(r, 1, 9),
-            |_: &mut Rng| "hello world".into(), |_: &mut Rng| n.clone(),
+            |_: &mut Rng| "hello world".into(), |_: &mut Rng| format!("{greeting} there"), |_: &mut Rng| n.clone(),
             |r: &mut Rng| format!("{}@{}.com", who.to_lowercase(), pseudo(r)), |_: &mut Rng| "I am on the way".into(),
             |_: &mut Rng| format!("the train leaves at {at}"), |_: &mut Rng| format!("{v} the {n}"),
             |r: &mut Rng| format!("call {} {when}", r.pick(&["mom", "dad", &who])), |_: &mut Rng| format!("open the {n}"),
@@ -500,7 +504,7 @@ impl Maker {
             let n = r.range(2, most) as usize;
             (n.to_string(), n)
         };
-        let end = if kind < 0.6 { *r.pick(&["", " times", " times", " baar"]) } else { *r.pick(&["", " times"]) };
+        let end = if kind < 0.6 { *r.pick(&["", " times", " times", " baar", " more times"]) } else { *r.pick(&["", " times"]) };
         (word + end, n)
     }
 
@@ -558,6 +562,31 @@ impl Maker {
             "expr" => self.expr(r),
             "keys" => self.keys(r),
             "section" => if r.chance(0.7) { listed(r, "SECTIONS") } else { self.control(r) },
+            "until" => {
+                let s = one_of!(r,
+                    |r: &mut Rng| format!("{} {}", self.noun(r), self.any(r, "DONE")), |r: &mut Rng| self.control(r),
+                    |r: &mut Rng| format!("{} {}", self.noun(r), self.any(r, "DONE")), |r: &mut Rng| listed(r, "BUSY"),
+                    |r: &mut Rng| format!("{} is {}", self.noun(r), self.any(r, "DONE")), |r: &mut Rng| listed(r, "DONE"),
+                    |r: &mut Rng| listed(r, "SECTIONS"), |r: &mut Rng| self.words(r, 1, 4),
+                    |r: &mut Rng| format!("the {}", self.words(r, 1, 2)).split_off(4), |r: &mut Rng| self.name(r),
+                );
+                recase(r, &s)
+            }
+            "group" => one_of!(r,
+                |r: &mut Rng| self.control(r), |r: &mut Rng| listed(r, "KINDS"), |r: &mut Rng| listed(r, "KINDS"),
+                |r: &mut Rng| format!("{}s", self.noun(r)), |r: &mut Rng| format!("{} {}", self.any(r, "ADJECTIVES"), self.any(r, "KINDS")),
+                |r: &mut Rng| self.control(r),
+            ),
+            "time" => {
+                let unit = *r.pick(&["seconds", "seconds", "seconds", "secs", "minutes", "minutes", "mins", "min", "sec"]);
+                let small = *r.pick(&["a", "one", "1", "half a"]);
+                one_of!(r,
+                    |r: &mut Rng| format!("{} {unit}", r.range(2, 60)), |r: &mut Rng| format!("{} {unit}", r.range(2, 12)),
+                    |r: &mut Rng| format!("{} {unit}", r.pick(&NUMBERS).0), |_: &mut Rng| format!("{small} minute"),
+                    |_: &mut Rng| format!("{} second", small.trim_start_matches("half ")),
+                    |r: &mut Rng| format!("{}{}", r.range(2, 60), r.pick(&["s", "sec", " s"])),
+                )
+            }
             "send" => { let s = *r.pick(&["send", "send", "submit", "post"]); recase(r, s) }
             // Slots that only make "can't do this" requests varied; nothing points at them.
             "name" => self.name(r),
@@ -689,10 +718,10 @@ impl Maker {
     }
 
     /// Picks a control and decides what to call it, or calls something that isn't there.
-    fn aim(&self, r: &mut Rng, controls: &[Control], fill: bool) -> Aim {
+    fn aim(&self, r: &mut Rng, controls: &[Control], fill: bool, texts: bool) -> Aim {
         const EDITABLE: [&str; 3] = ["edit", "combobox", "spinner"];
         let usable: Vec<usize> = (0..controls.len())
-            .filter(|i| controls[*i].role != "text" && !fill || EDITABLE.contains(&controls[*i].role.as_str()))
+            .filter(|i| (texts || controls[*i].role != "text") && !fill || EDITABLE.contains(&controls[*i].role.as_str()))
             .filter(|i| !normal(&controls[*i].name).is_empty())
             .collect();
         let named: Vec<String> = controls.iter().map(|c| normal(&c.name)).collect();
@@ -811,6 +840,12 @@ impl Maker {
             if aim.called.is_empty() || aim.called.chars().count() > 60 {
                 continue;
             }
+            if group.iter().any(|j| controls[*j].role != "text") {
+                group.retain(|j| controls[*j].role != "text"); // as screen::compare does
+                if !group.contains(&i) {
+                    continue;
+                }
+            }
             if group.len() > 1 {
                 // "the Save button": the kind they said can settle it.
                 let said_kind = aim.kind.map(|k| roles_for(k.split(' ').next().unwrap())).unwrap_or(&[]);
@@ -907,7 +942,7 @@ impl Maker {
         let intent = family.key.split(' ').next().unwrap();
         let aimable = AIMED.contains(&intent) && family.commands.len() == 1 && !family.commands[0].1.is_empty()
             && !family.key.contains("send") && !family.key.contains("file");
-        let aim = controls.filter(|_| aimable).map(|c| self.aim(r, c, intent == "FILL"));
+        let aim = controls.filter(|_| aimable).map(|c| self.aim(r, c, intent == "FILL", ["READ", "CHECK"].contains(&intent)));
         let mut template = r.pick(&family.templates).0;
         if let Some(want) = hinglish {
             // Keep a sentence in one language.
@@ -989,7 +1024,11 @@ impl Maker {
                     if out.ends_with("at the ") || out.ends_with("on the ") { place.trim_end_matches("most").into() } else { place.into() }
                 }
                 "kind" => aim.as_ref().and_then(|a| a.kind).unwrap_or_else(|| r.pick(&["button", "link", "icon", "tab"])).into(),
-                "control" | "field" => aim.as_ref().map_or_else(|| self.fill(r, slot), |a| a.called.clone()),
+                "control" | "field" => aim.as_ref().map_or_else(|| {
+                    let list = if family.key.starts_with("READ") { "LABELS" } else { "SWITCHES" };
+                    let own = ["READ control", "CHECK control"].contains(&family.key) && r.chance(0.5);
+                    if own { self.any(r, list).into() } else { self.fill(r, slot) }
+                }, |a| a.called.clone()),
                 _ => self.fill(r, slot),
             };
             let quotes = if QUOTABLE.contains(&slot) && r.chance(0.07) {
@@ -1071,14 +1110,15 @@ impl Maker {
         let weights = |alone: bool| -> Vec<f32> {
             let w = |f: &Family| match f.key {
                 "UNSUPPORTED" if !alone => 0.3 * f.weight,
-                k if !alone && ALONE.contains(&k) => 0.0,
+                k if !alone && ALONE.contains(&k) || alone && k.ends_with(" first") => 0.0,
                 _ => f.weight,
             };
             self.families.iter().map(w).collect()
         };
         let aimed = |r: &mut Rng| {
             let keys = ["CLICK control", "CLICK control", "CLICK control", "CLICK control", "DOUBLE control", "RIGHT control",
-                        "SHOW control", "SHOW control", "FILL field value", "FILL field value"];
+                        "SHOW control", "SHOW control", "FILL field value", "FILL field value", "READ control",
+                        "READ control", "CHECK control", "CHECK control", "CLICK_UNTIL control until", "CLICK_WHILE control"];
             self.family(r.pick(&keys))
         };
         let many = [1, 2, 3, 4][r.weighted(&[0.66, 0.24, 0.08, 0.02])];
@@ -1094,7 +1134,8 @@ impl Maker {
         let weights = weights(false);
         let (mut text, mut said, mut previous, mut last): (String, Vec<Said>, &str, _) = (String::new(), vec![], "", "");
         for n in 0..many {
-            let f = if previous.starts_with("OPEN") && r.chance(0.6) {
+            let last_one = n + 1 == many;
+            let mut f = if previous.starts_with("OPEN") && r.chance(0.6) {
                 self.family(r.pick(&AFTER_OPEN))
             } else if previous.starts_with("TYPE") && r.chance(0.6) {
                 self.family(r.pick(&AFTER_TYPE))
@@ -1103,8 +1144,13 @@ impl Maker {
             } else {
                 &self.families[r.weighted(&weights)]
             };
+            if last_one && f.key.ends_with(" first") {
+                f = self.family("CLICK control"); // "when it says ready" needs something to do then
+            }
             let (part, commands, l) = self.phrase(r, f, Some(hinglish), controls);
-            if n > 0 {
+            if previous.ends_with(" first") {
+                text += *r.pick(&THEN);
+            } else if n > 0 {
                 text += self.any(r, if hinglish { "HINGLISH_JOINERS" } else { "JOINERS" });
             }
             shift(commands, text.len(), &mut said);

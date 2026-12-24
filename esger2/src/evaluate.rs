@@ -1,7 +1,7 @@
 //! Scores the model on hand-written requests, and on hand-written screens.
 
 use crate::brain::SURE;
-use crate::commands::{shown, vocab};
+use crate::commands::{GROUPED, shown, vocab};
 use crate::data::{Maker, Rng};
 use crate::net::Model;
 use crate::screen::Screen;
@@ -15,11 +15,14 @@ pub struct Score {
 }
 
 /// The files with hand-written tests, and whether they come with screens. Only the dev ones may be tuned on.
-pub const TESTS: [(&str, bool); 4] = [
+pub const TESTS: [(&str, bool); 7] = [
     ("training/dev.tsv", false),
     ("training/test.tsv", false),
     ("esger2/data/screens_dev.txt", true),
     ("esger2/data/screens_test.txt", true),
+    ("esger2/data/skills_dev.tsv", false),
+    ("esger2/data/skills_test.tsv", false),
+    ("esger2/data/screens_test2.txt", true),
 ];
 
 /// A request without capitals and punctuation.
@@ -33,7 +36,7 @@ pub fn held_out(root: &Path) -> std::io::Result<HashSet<String>> {
     let mut out = HashSet::new();
     for (name, screens) in TESTS {
         let file = std::fs::read_to_string(root.join(name))?;
-        let requests = file.lines().filter_map(|l| if screens { l.strip_prefix("? ") } else { Some(l) });
+        let requests = file.lines().filter_map(|l| if screens { l.strip_prefix("? ") } else { Some(l) }).filter(|l| !l.starts_with('#'));
         out.extend(requests.filter(|l| !l.is_empty()).map(|l| bare(l.split('\t').next().unwrap())));
     }
     Ok(out)
@@ -86,7 +89,10 @@ pub fn screens(model: &Model, path: &Path) -> std::io::Result<Score> {
             let (request, intent, want) = (parts.next().unwrap(), parts.next().unwrap_or(""), parts.next().unwrap_or(""));
             let got = model.understand(request, "none", &Screen::read(&described));
             let first = got.commands.first();
-            let control = first.and_then(|c| c.control).map_or("none".into(), |c| c.to_string());
+            let control = match first {
+                Some(c) if GROUPED.contains(&c.intent.as_str()) => c.fits.iter().map(u32::to_string).collect::<Vec<_>>().join(","),
+                _ => first.and_then(|c| c.control).map_or("none".into(), |c| c.to_string()),
+            };
             s.total += 1;
             if got.sure >= SURE && got.commands.len() == 1 && first.unwrap().intent == intent && control == want {
                 s.right += 1;

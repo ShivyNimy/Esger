@@ -109,7 +109,7 @@ never mind, stop	STOP
 write an email to my manager asking for two days leave	UNSUPPORTED
 summarize this article for me	UNSUPPORTED
 order a large pizza	UNSUPPORTED
-what's on my screen right now?	UNSUPPORTED
+what's on my screen right now?	DESCRIBE
 translate this page into Hindi	UNSUPPORTED
 shut down the computer	UNSUPPORTED
 book a train ticket to Lucknow	UNSUPPORTED

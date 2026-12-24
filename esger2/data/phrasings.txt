@@ -1286,6 +1286,433 @@ no stop
 ruk jao
 no don't
 stop that
+[CLICK_UNTIL control until] 1.6
+click {control} until {until} appears
+click {control} until {until} shows up
+click {control} until you see {until}
+click {control} until it says {until}
+click {control} until you get to {until}
+click the {control} button until {until} comes up
+click on {control} until you find {until}
+press {control} until {until} appears
+press {control} until you see {until}
+press the {control} button until it says {until}
+hit {control} until {until} shows up
+keep clicking {control} until {until} appears
+keep clicking {control} until you get to {until}
+keep clicking the {control} button until you see {until}
+keep clicking on {control} till {until} shows
+keep pressing {control} until {until} comes up
+keep pressing {control} till you see {until}
+keep hitting {control} until it says {until}
+go on clicking {control} until {until} is there
+click {control} again and again until {until} shows up
+click {control} over and over until you see {until}
+click {control} repeatedly until {until} appears
+repeatedly press {control} until you reach {until}
+tap {control} till {until} appears
+until you see {until} keep clicking {control}
+{until} aane tak {control} dabao
+jab tak {until} na aaye {control} pe click karo
+[CLICK_WHILE control] 0.9
+click {control} until it's gone
+click {control} until it goes away
+click {control} until it is not there anymore
+click {control} until there are none left
+click {control} as long as it's there
+keep clicking {control} until it's gone
+keep clicking {control} until it goes away
+keep clicking {control} while it's there
+keep clicking the {control} button until it vanishes
+keep pressing {control} until it disappears
+keep pressing {control} as long as you can
+press {control} until it disappears
+press the {control} button till it's gone
+click {control} for as long as it is there
+jab tak {control} hai tab tak click karo
+[CLICK_ALL group] 1.4
+click all {group}
+click all the {group}
+click all {group} buttons
+click all the {group} buttons
+click all of the {group} buttons
+click all {group} links
+click every {group}
+click every {group} button
+click each {group} button
+click on every {group}
+click on all the {group}
+press all the {group} buttons
+press every {group} button
+press each {group}
+hit all the {group} buttons
+hit every {group} button
+tap all the {group} buttons
+select all the {group} boxes
+open every {group}
+open all {group}
+open all of the {group}
+open each {group} link
+sab {group} pe click karo
+saare {group} button dabao
+[TICK_ALL] 0.9
+tick all the boxes
+tick all boxes
+tick all the checkboxes
+tick every checkbox
+tick everything
+tick them all
+tick all of them
+check all the boxes
+check every box
+check all the checkboxes
+check them all
+select all the checkboxes
+turn on all the checkboxes
+turn on every checkbox
+put a tick in every box
+mark all the checkboxes
+sab checkbox tick karo
+saare box tick kar do
+[UNTICK_ALL] 0.9
+untick all the boxes
+untick all boxes
+untick every box
+untick every checkbox
+untick everything
+untick them all
+uncheck all the boxes
+uncheck all of them
+uncheck every box
+uncheck all the checkboxes
+uncheck them all
+clear all the checkboxes
+clear all the ticks
+deselect all the checkboxes
+remove all the ticks
+turn off all the checkboxes
+sab checkbox untick karo
+saare tick hatao
+[WAIT_FOR until] 1.5
+wait for {until}
+wait for {until} to appear
+wait for {until} to show up
+wait for {until} to come up
+wait for it to say {until}
+wait for the page to say {until}
+wait for the {until} button
+wait for the {until} button to show up
+wait until {until} appears
+wait until {until} comes up
+wait until {until} is there
+wait until it says {until}
+wait until the screen says {until}
+wait until you see {until}
+wait until you can see {until}
+wait till {until} appears
+wait till {until} shows up
+wait till it says {until}
+wait till you see {until}
+hold on until {until} appears
+don't do anything until {until} appears
+{until} aane tak ruko
+{until} ka wait karo
+jab tak {until} na aaye ruko
+[WAIT_FOR until first] 1.6
+when {until} appears
+when {until} shows up
+when {until} comes up
+when it says {until}
+when the page says {until}
+when you see {until}
+when you can see {until}
+when the {until} button shows up
+once {until} appears
+once {until} shows up
+once {until} is there
+once it says {until}
+once you see {until}
+as soon as {until} appears
+as soon as {until} comes up
+as soon as it says {until}
+as soon as you see {until}
+after {until} appears
+after it says {until}
+jab {until} aaye
+jab {until} dikhe
+[WAIT_FOR until ; CLICK until] 0.7
+when {until} appears click it
+when {until} appears click on it
+when {until} shows up press it
+when you see {until} click it
+once {until} appears, click it
+once you see {until} press it
+as soon as {until} shows up click it
+as soon as you see {until} click on it
+wait for {until} and click it
+wait for {until} then click it
+wait for {until} to appear and click it
+wait for the {until} button and press it
+wait until {until} appears then click it
+jab {until} aaye click karo
+[WAIT_GONE until] 1.1
+wait for {until} to disappear
+wait for {until} to go
+wait for {until} to be gone
+wait for {until} to finish
+wait for the {until} message to disappear
+wait until {until} is gone
+wait until {until} goes away
+wait until {until} disappears
+wait until {until} is not there anymore
+wait until {until} is over
+wait until it stops saying {until}
+wait till {until} is gone
+wait till {until} disappears
+wait till it no longer says {until}
+wait while it says {until}
+wait while {until} is there
+{until} hatne tak ruko
+{until} khatam hone tak ruko
+[WAIT time] 1.3
+wait {time}
+wait {time}
+wait for {time}
+wait for {time}
+wait about {time}
+wait another {time}
+pause for {time}
+give it {time}
+hold for {time}
+hang on for {time}
+hold on {time}
+wait here for {time}
+do nothing for {time}
+{time} ruko
+{time} wait karo
+[READ control] 2.4
+what does {control} say
+what does the {control} say
+what does the {control} box say
+what does the {control} bar say
+what does the {control} field say
+what does it say under {control}
+what does it say next to {control}
+what's in the {control} box
+what's in the {control} field
+what is in the {control} field
+what is written in {control}
+what's written in the {control} box
+what's written next to {control}
+what is written under {control}
+what is the {control} set to
+what's the {control} set to
+what is {control} set to
+what is the value of {control}
+what's the current {control}
+what's the value in {control}
+read {control}
+read the {control}
+read the {control} to me
+read me the {control}
+read out {control}
+read out the {control} box
+read the {control} aloud
+read what {control} says
+read what's in the {control} box
+tell me what {control} says
+tell me what the {control} says
+tell me what's in the {control} field
+tell me the {control} on the screen
+{control} me kya likha hai
+{control} padho
+{control} padh ke batao
+[CHECK control] 2.4
+is there a {control}
+is there a {control} button
+is there an {control} button
+is there a {control} button here
+is there a {control} link
+is there a {control} option
+is there any {control} on the screen
+is there a {control} on this page
+do you see {control}
+do you see a {control} button
+can you see {control}
+can you see the {control} button
+can you find a {control} button
+can i see a {control} here
+is {control} there
+is {control} on the screen
+is {control} on
+is {control} off
+is {control} on or off
+is {control} ticked
+is {control} checked
+is the {control} box ticked
+is the {control} checkbox checked
+is {control} selected
+is the {control} selected
+is {control} enabled
+is {control} disabled
+is {control} switched on
+is {control} turned off
+is the {control} switch on
+is the {control} button enabled
+is the {control} button disabled
+is the {control} button greyed out
+can the {control} button be clicked
+check if there is a {control}
+check if there's a {control} button
+check if {control} is on
+check if {control} is ticked
+check whether {control} is there
+tell me if {control} is on
+tell me if you see {control}
+see if there's a {control} button
+see if {control} is selected
+{control} hai kya
+kya {control} on hai
+kya yaha {control} button hai
+[HOW_MANY group] 1.4
+how many {group} are there
+how many {group} are here
+how many {group} do you see
+how many {group} can you see
+how many {group} are on the screen
+how many {group} are on this page
+how many {group} are in this window
+how many {group} buttons are there
+how many {group} buttons can you see
+how many {group} buttons are on the screen
+how many {group} links are there
+count {group}
+count the {group}
+count all the {group}
+count the {group} buttons
+count the {group} on the screen
+count the {group} on this page
+tell me how many {group} there are
+tell me how many {group} you see
+number of {group} on this page
+kitne {group} hai
+kitne {group} button hai
+[DESCRIBE] 1.4
+what's on my screen
+what is on the screen
+what's on the screen
+what is on my screen now
+what do you see
+what can you see
+what can you see here
+what do you see on my screen
+look at my screen
+look at the screen
+describe the screen
+describe what you see
+describe this window
+describe what's on the screen
+tell me what's on the screen
+tell me what you see
+tell me what is open
+what is this window
+what window is this
+what app is this
+what app am i in
+which app is open
+which program is this
+which window is open
+which window is in front
+where am i
+what am i looking at
+what is open right now
+what can i click here
+what buttons are there
+what buttons do you see
+what are my options here
+screen pe kya hai
+screen par kya dikh raha hai
+kya dikh raha hai
+kaunsi window khuli hai
+[READ_PAGE] 1.2
+read this
+read it
+read this page
+read the page
+read this to me
+read it to me
+read it out
+read this out loud
+read it aloud
+read out this page
+read out the page
+read everything
+read everything on the page
+read all of it
+read all the text
+read this window
+read the screen
+read the screen to me
+read what's on the screen
+read the text on the screen
+read the document
+read this document to me
+read this article
+read this and tell me what it says
+what does this say
+what does it say
+what does this document say
+what does this window say
+what is written here
+what's written on this page
+tell me what it says
+tell me what this page says
+mera screen padho
+ye kya likha hai
+ye padho
+isko padh ke sunao
+[AGAIN] 1
+do it again
+do that again
+do this again
+do the same again
+do the same thing again
+do it once more
+do it one more time
+do that one more time
+repeat
+repeat that
+repeat it
+repeat the last thing
+repeat what you just did
+one more time
+once more
+same again
+same thing again
+and again
+again
+run that again
+do the last thing again
+try that again
+try again
+phir se karo
+dobara karo
+ek baar aur
+wapas karo wahi
+[AGAIN count] 0.8
+do it {count}
+do that {count}
+do it again {count}
+do that again {count}
+do this {count}
+do the same {count}
+do the same thing {count}
+repeat that {count}
+repeat it {count}
+repeat {count}
+repeat the last thing {count}
+again {count}
+{count} karo
 [UNSUPPORTED] 14
 write an email to {name} about {topic}
 write an email to my {role} asking for {leave}
@@ -1308,13 +1735,8 @@ summarize this article
 summarize this page
 summarize this document
 give me a summary of {topic}
-read this and tell me what it says
 read my emails
 what did {name} say
-what's on my screen
-what is on the screen
-what do you see
-look at my screen
 explain this
 explain what this error means
 explain {topic} to me
@@ -1389,8 +1811,6 @@ post a photo on {site}
 like the first video
 email likh do {name} ko
 {food} order karo
-mera screen padho
-ye kya likha hai
 iska matlab samjhao
 {name} ko call karo
 computer band karo

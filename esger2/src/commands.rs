@@ -12,8 +12,10 @@ pub const SPANS: &[(&str, usize, usize)] = &[
     ("IMAGES", 1, 1), ("TYPE", 0, 1), ("NOTE", 1, 1), ("FILL", 2, 2), ("SAVE_AS", 1, 1), ("NAME", 1, 1),
     ("CLICK", 0, 1), ("DOUBLE", 0, 1), ("RIGHT", 0, 1), ("SCROLL_TO", 1, 1), ("KEYS", 1, 1), ("FIND", 1, 1),
     ("CALC", 1, 1), ("SHOW", 1, 1), ("NEW_FOLDER", 1, 1), ("RENAME", 1, 1),
+    ("CLICK_ALL", 1, 1), ("CLICK_UNTIL", 2, 2), ("CLICK_WHILE", 1, 1), ("WAIT_FOR", 1, 1), ("WAIT_GONE", 1, 1),
+    ("WAIT", 1, 1), ("READ", 1, 1), ("CHECK", 1, 1), ("HOW_MANY", 1, 1),
 ];
-pub const PLAIN: &[&str] = &["SAVE", "SCROLL_DOWN", "SCROLL_UP", "TIME", "DATE"];
+pub const PLAIN: &[&str] = &["SAVE", "SCROLL_DOWN", "SCROLL_UP", "TIME", "DATE", "TICK_ALL", "UNTICK_ALL", "DESCRIBE", "READ_PAGE", "AGAIN"];
 /// (name, keys, what to tell the user)
 pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("COPY", "ctrl+c", "copied"), ("PASTE", "ctrl+v", "pasted"), ("CUT", "ctrl+x", "cut"),
@@ -52,10 +54,13 @@ pub const SETTINGS: &[(&str, &str, &str)] = &[
 pub const CHAT: &[&str] = &["HELLO", "THANKS", "WHO", "HELP", "STOP", "UNSUPPORTED"];
 const COUNTED: &[&str] = &[
     "SCROLL_DOWN", "SCROLL_UP", "KEYS", "VOLUME_UP", "VOLUME_DOWN", "UNDO", "REDO", "ZOOM_IN", "ZOOM_OUT",
-    "BACK", "NEXT_TRACK", "PREV_TRACK", "ENTER", "DELETE", "NEXT_TAB", "PREV_TAB", "CLOSE_TAB",
+    "BACK", "NEXT_TRACK", "PREV_TRACK", "ENTER", "DELETE", "NEXT_TAB", "PREV_TAB", "CLOSE_TAB", "AGAIN",
 ];
 /// Commands whose first piece names a control, which may be on the screen.
-pub const AIMED: &[&str] = &["CLICK", "DOUBLE", "RIGHT", "SHOW", "FILL"];
+pub const AIMED: &[&str] =
+    &["CLICK", "DOUBLE", "RIGHT", "SHOW", "FILL", "CLICK_UNTIL", "CLICK_WHILE", "READ", "CHECK"];
+/// Commands about every control that fits a name.
+pub const GROUPED: &[&str] = &["CLICK_ALL", "HOW_MANY"];
 
 pub const BOS: usize = 0;
 pub const EOS: usize = 1;
@@ -128,18 +133,25 @@ impl Vocab {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Command {
     pub intent: String,
     pub args: Vec<String>,
     pub count: usize,
     /// The number of the control on the screen that the first piece names, when the model is sure of it.
     pub control: Option<u32>,
+    /// Every control that fits the name about equally well.
+    pub fits: Vec<u32>,
+    /// Its place among the commands of the request, so that it can be aimed again when the screen has changed.
+    pub at: Option<usize>,
+    /// How often it has been tried.
+    pub tries: usize,
 }
 
 impl Command {
     pub fn new(intent: &str, args: &[&str]) -> Command {
-        Command { intent: intent.into(), args: args.iter().map(|a| a.to_string()).collect(), count: 1, control: None }
+        let args = args.iter().map(|a| a.to_string()).collect();
+        Command { intent: intent.into(), args, count: 1, ..Default::default() }
     }
 }
 
