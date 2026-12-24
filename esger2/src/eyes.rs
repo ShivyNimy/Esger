@@ -166,6 +166,10 @@ fn same_line(a: &Place, b: &Place, reach: f32) -> bool {
         return shared >= -2.0 && gap < 0.0 && upper.h() <= 6 && upper.w() <= 9 && lower.h() >= 6 && lower.w() <= 14 + lower.h();
     }
     let both = a.with(b).h() as f32;
+    // The side of a button next to the words on it: thin, tall, and further away than letters are from each other.
+    if 3 * tall.w() < tall.h() && 2 * tall.h() > 3 * small.h() && gap > 0.25 * small.h() as f32 {
+        return false;
+    }
     let (wide, small, tall) = (small.w() as f32, small.h() as f32, tall.h() as f32);
     if shared < 0.6 * small || gap > (reach * tall).max(2.0) || both > 1.45 * tall + 1.0 {
         return false;
@@ -529,6 +533,14 @@ mod tests {
         assert!(found[0].right >= 102 && found[0].right <= 105 && found[1].top >= 88, "{lines:?}");
         assert!(strip(&p, found[0]).iter().all(|v| (-1.0..=1.5).contains(v)));
         assert!(find_lines(&Picture::default()).is_empty());
+    }
+
+    #[test]
+    fn the_side_of_a_button_is_not_a_letter() {
+        let place = |left, top, right, bottom| Place { left, top, right, bottom };
+        assert!(!same_line(&place(47, 305, 49, 338), &place(58, 315, 116, 333), 0.45));
+        // but an l is, next to an a
+        assert!(same_line(&place(47, 305, 50, 335), &place(53, 320, 66, 335), 0.22));
     }
 
     #[test]

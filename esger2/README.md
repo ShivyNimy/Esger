@@ -70,7 +70,7 @@ Exactly right:
 
 The new sets were written before any 2.3 training data and not used to tune it. Many of the new requests need commands that 2.2 doesn't have, so expect a smaller difference in daily use. The other sets are no longer a fair measure, as their misses guided earlier versions. One label in `training/test.tsv` changed: “turn on bluetooth” now means the switch, not just its page in Settings. After these scores were taken, a rule was added outside the network for buttons that are named without “click”; the scores don't include it.
 
-The eyes read 93.8% of lines exactly right in four font families they never trained on (1.1% of characters wrong). Those are made-up lines like the training ones, about a sixth of them random characters. On a real Windows desktop (GitHub's test machine), they read 25 of 30 lines exactly, in 12 fonts at sizes from 9 to 12.
+The eyes read 93.8% of lines exactly right in four font families they never trained on (1.1% of characters wrong). Those are made-up lines like the training ones, about a sixth of them random characters. On a real Windows desktop (GitHub's test machine), they read 25 of 30 lines exactly, in 12 fonts at sizes from 9 to 12. Most of the misses came from finding the lines, which was then fixed; that same picture is no fair test any more.
 
 We wrote all test requests ourselves, along with the training phrases, so this is not independent testing. The trainer skips any generated request that is word for word in a test file.
 
