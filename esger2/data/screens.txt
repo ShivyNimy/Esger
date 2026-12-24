@@ -65,3 +65,42 @@ type {value} in the {ord} {control} box
 put {value} in the {ord} {control} field
 enter {value} in the {ord} {control}
 fill the {ord} {control} with {value}
+[READ]
+what does the {control} say
+what does the {ord} {control} say
+what's in the {ord} {control}
+read the {ord} {control}
+read out the {ord} {control}
+tell me what the {ord} {control} says
+what's in the {control} {kind}
+read the {control} {kind}
+what does the {control} at the {place} say
+read the {control} at the {place}
+[CHECK]
+is there a {control} {kind}
+is there a {control} {kind} here
+do you see a {control} {kind}
+can you see the {control} {kind}
+is the {control} {kind} on
+is the {ord} {control} ticked
+is the {ord} {control} on
+is the {ord} {control} {kind} selected
+is the {ord} {control} greyed out
+check if the {ord} {control} is on
+is the {control} at the {place} on
+is there a {control} at the {place}
+[CLICK_UNTIL]
+click the {control} until {until} appears
+click the {control} {kind} until you see {until}
+press the {ord} {control} until {until} shows up
+click the {ord} {control} until it says {until}
+keep clicking the {ord} {control} until you see {until}
+keep clicking the {control} {kind} until {until} comes up
+click the {control} at the {place} until {until} appears
+keep pressing the {control} at the {place} until you see {until}
+[CLICK_WHILE]
+click the {control} {kind} until it's gone
+keep clicking the {control} {kind} until it disappears
+click the {ord} {control} until it goes away
+keep clicking the {ord} {control} until it's gone
+click the {control} at the {place} until it's gone

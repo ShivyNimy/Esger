@@ -1,4 +1,4 @@
-"""Esger-2.0 as a provider. The model is the Rust program in esger2/; this only starts it and passes turns along."""
+"""Esger-2.1 as a provider. The model is the Rust program in esger2/; this only starts it and passes turns along."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ def program() -> Path | None:
 
 
 class Esger2:
-    label = "Esger-2.0"
+    label = "Esger-2.1"
     hears = False
     sees = False  # it reads the request and the list of controls, not pictures
 
@@ -39,7 +39,7 @@ class Esger2:
             path = program()
             if path is None:
                 raise BrainError(
-                    "Esger-2.0 isn't built yet. Install Rust (rustup.rs), then run: "
+                    "Esger-2.1 isn't built yet. Install Rust (rustup.rs), then run: "
                     "cargo build --release --manifest-path esger2/Cargo.toml",
                     "key",
                 )
@@ -49,7 +49,7 @@ class Esger2:
                     [str(path), "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, creationflags=hidden
                 )
             except OSError as error:
-                raise BrainError(f"Esger-2.0 can't be started: {error}", "key") from None
+                raise BrainError(f"Esger-2.1 can't be started: {error}", "key") from None
         return self._process
 
     def _stop(self) -> None:
@@ -79,7 +79,9 @@ class Esger2:
     def reply(self, messages: list[Message]) -> str:
         """The script for this turn: a new request, or the next part of the one before."""
         turn = messages[-1]
+        earlier = [request for m in messages if m.role == "user" for request in m.asked]
         question = {
+            "earlier": earlier[: -1 if turn.asked else None][-8:],  # for "do it again"
             "asked": turn.asked[-1] if turn.asked else "",
             "before": next((m.text for m in reversed(messages[:-1]) if m.role == "assistant"), ""),
             "news": turn.news,
@@ -94,7 +96,7 @@ class Esger2:
                 answer = json.loads(process.stdout.readline())
             except (OSError, ValueError):
                 process.kill()
-                raise BrainError("Esger-2.0 stopped unexpectedly. Try again.") from None
+                raise BrainError("Esger-2.1 stopped unexpectedly. Try again.") from None
         if "reply" not in answer:
-            raise BrainError(f"Esger-2.0 failed: {answer.get('error')}")
+            raise BrainError(f"Esger-2.1 failed: {answer.get('error')}")
         return answer["reply"]

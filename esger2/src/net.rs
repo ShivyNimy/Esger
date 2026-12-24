@@ -4,9 +4,9 @@
 //! Sizes are small on purpose. The whole model fits in a processor's own cache, and a request takes
 //! a fraction of a millisecond on one core.
 
-use crate::commands::{vocab, Command, AIMED, BOS, EOS, MAX_OUTPUT, SPAN};
+use crate::commands::{AIMED, BOS, Command, EOS, GROUPED, MAX_OUTPUT, SPAN, vocab};
 use crate::kernel::{axpy, dot, hard_swish, matmul, norm_row, softmax, view, View};
-use crate::screen::{compare, see, Screen, PAIR, ROLE_ROWS, STATIC};
+use crate::screen::{compare_all, see, Screen, PAIR, ROLE_ROWS, STATIC};
 use crate::text::{encode, Encoded, BUCKETS, MAX_TOKENS, SHAPES, SPECIALS};
 use std::collections::HashMap;
 
@@ -378,7 +378,7 @@ impl Model {
 
     /// The model that ships inside this program.
     pub fn built_in() -> Model {
-        Model::from_bytes(include_bytes!("../esger-2.0.bin")).expect("the built-in weights are damaged")
+        Model::from_bytes(include_bytes!("../esger-2.1.bin")).expect("the built-in weights are damaged")
     }
 
     pub fn from_bytes(data: &[u8]) -> Result<Model, String> {
@@ -518,13 +518,15 @@ impl Model {
                 sure = sure.min(a).min(b);
                 let (from, to) = (e.tokens[first - 1].start, e.tokens[end - 1].end);
                 let command: &mut Command = commands.last_mut().unwrap();
-                if spans == 0 && !screen.controls.is_empty() && AIMED.contains(&command.intent.as_str()) {
+                let (intent, grouped) = (command.intent.as_str(), GROUPED.contains(&command.intent.as_str()));
+                if spans == 0 && !screen.controls.is_empty() && (grouped || AIMED.contains(&intent)) {
                     let look = look.get_or_insert_with(|| self.see(screen));
                     let fill = command.intent == "FILL";
-                    let pairs = compare(&look.seen, &screen.controls, request, from, to, fill);
+                    let (pairs, fits) = compare_all(&look.seen, &screen.controls, request, from, to, fill);
+                    command.fits = fits.iter().map(|i| screen.controls[*i].id).collect();
                     let wanted = [&both[..], &read[end * D..][..D]].concat();
                     let (best, chance) = choose(&mut self.look(look, &wanted, &pairs), |_| true);
-                    command.control = (best > 0 && chance >= AIM_SURE).then(|| screen.controls[best - 1].id);
+                    command.control = (best > 0 && chance >= AIM_SURE && !grouped).then(|| screen.controls[best - 1].id);
                 }
                 command.args.push(request[from..to].into());
                 let ends = [&read[first * D..][..D], &read[end * D..][..D]].concat();
@@ -535,7 +537,7 @@ impl Model {
                 commands.last_mut().unwrap().count = n;
                 counted = true;
             } else {
-                commands.push(Command::new(&v.words[word], &[]));
+                commands.push(Command { at: Some(commands.len()), ..Command::new(&v.words[word], &[]) });
                 (last, spans, counted) = (Some(word), 0, false);
             }
         }

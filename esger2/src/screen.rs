@@ -44,7 +44,9 @@ pub const STATIC: usize = 11;
 pub const PAIR: usize = 26;
 
 pub fn roles_for(word: &str) -> &'static [&'static str] {
-    ROLE_WORDS.iter().find(|(w, _)| *w == word).map_or(&[], |(_, r)| r)
+    let known = |word: &str| ROLE_WORDS.iter().find(|(w, _)| *w == word).map(|(_, r)| *r);
+    let one = || known(word.strip_suffix("es").filter(|w| w.ends_with('x'))?);
+    known(word).or_else(|| known(word.strip_suffix('s')?)).or_else(one).unwrap_or(&[])
 }
 
 fn quoted_tail(rest: &str) -> Option<(Vec<String>, f32, f32, String)> {
@@ -99,6 +101,25 @@ impl Screen {
     pub fn save_window(&self) -> bool {
         self.title.to_lowercase().contains("save as")
             || self.controls.iter().any(|c| c.name.to_lowercase().trim_end_matches([':', ' ']) == "file name")
+    }
+
+    pub fn find(&self, id: u32) -> Option<&Control> {
+        self.controls.iter().find(|c| c.id == id)
+    }
+
+    /// Is something called this to be seen, as a control or a piece of text?
+    pub fn shows(&self, what: &str) -> bool {
+        let what = normal(what);
+        let what = ["the ", "a ", "an "].iter().find_map(|a| what.strip_prefix(a)).unwrap_or(&what).to_string();
+        let others = also_called(&what);
+        let there = |s: &str| has_name(s, &what) || means(s, &others) == 2;
+        there(&normal(&self.title)) || self.controls.iter().any(|c| there(&normal(&c.name)) || has_name(&normal(&c.value), &what))
+    }
+
+    /// What stands to the right of a label on the same line.
+    pub fn beside(&self, c: &Control) -> Option<&Control> {
+        let line = self.controls.iter().filter(|o| (o.y - c.y).abs() <= 12.0 && o.x > c.x && !normal(&o.name).is_empty());
+        line.min_by(|a, b| a.x.total_cmp(&b.x))
     }
 
     pub fn replace_window(&self) -> bool {
@@ -244,9 +265,16 @@ const EDITABLE: [&str; 4] = ["edit", "combobox", "spinner", "document"];
 
 /// How each control compares with what the user called it. `request[start..end]` is the name they used.
 pub fn compare(seen: &Seen, controls: &[Control], request: &str, start: usize, end: usize, fill: bool) -> Vec<f32> {
+    compare_all(seen, controls, request, start, end, fill).0
+}
+
+/// The same, and which controls fit about equally well, in reading order.
+pub fn compare_all(
+    seen: &Seen, controls: &[Control], request: &str, start: usize, end: usize, fill: bool,
+) -> (Vec<f32>, Vec<usize>) {
     let mut out = vec![0.0; seen.n * PAIR];
     if controls.is_empty() {
-        return out;
+        return (out, Vec::new());
     }
     let called = normal(&request[start..end]);
     let (grams, words) = (trigrams(&called), sorted_words(&called));
@@ -348,7 +376,7 @@ pub fn compare(seen: &Seen, controls: &[Control], request: &str, start: usize, e
     out[22] = !kind.is_empty() as u8 as f32;
     out[24] = (closest_meant == 2) as u8 as f32;
     out[25] = (closest_meant == 1) as u8 as f32;
-    out
+    (out, group)
 }
 
 #[cfg(test)]

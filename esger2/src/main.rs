@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 const USAGE: &str = "\
-Esger-2.0, a small desktop-control model
+Esger-2.1, a small desktop-control model
 
   esger2 ask \"open notepad and write hello\" [--screen file]   what it understood, and the script it would run
   esger2 serve                                                one JSON request per line in, one JSON reply per line out
@@ -127,7 +127,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 seed: number(args, "--seed", 7)?,
                 threads: number(args, "--threads", cores)?.max(1),
             };
-            let out = option(args, "--out").map_or_else(|| root().join("esger2/esger-2.0.bin"), PathBuf::from);
+            let out = option(args, "--out").map_or_else(|| root().join("esger2/esger-2.1.bin"), PathBuf::from);
             train::train(&o, &out, &root()).map_err(io)?;
         }
         _ => println!("{USAGE}"),

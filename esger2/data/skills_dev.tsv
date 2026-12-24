@@ -1,0 +1,23 @@
+# Hand-written requests for the skills added in Esger-2.1: request, commands, context. Tune on these.
+keep clicking next until you see finish	CLICK_UNTIL|next|finish
+click load more until it disappears	CLICK_WHILE|load more
+click all the follow buttons	CLICK_ALL|follow
+tick every box	TICK_ALL
+uncheck everything	UNTICK_ALL
+wait until upload finished shows up	WAIT_FOR|upload finished
+wait for loading to go away	WAIT_GONE|loading
+wait 10 seconds	WAIT|10 seconds
+when it says ready click start	WAIT_FOR|ready ; CLICK|start
+what can you see on the screen	DESCRIBE
+which window am i looking at	DESCRIBE
+what does the status bar say	READ|status
+is there a skip button	CHECK|skip
+is the submit button greyed out	CHECK|submit
+how many links are on this page	HOW_MANY|links
+read this page out	READ_PAGE
+do it again	AGAIN
+repeat that 4 times	AGAIN|x4
+wait 5 seconds then press enter	WAIT|5 seconds ; ENTER
+open notepad, wait 2 seconds and type hello there	OPEN|notepad ; WAIT|2 seconds ; TYPE|hello there
+untick all the checkboxes and click save	UNTICK_ALL ; CLICK|save
+once installation complete appears close the window	WAIT_FOR|installation complete ; CLOSE_WINDOW

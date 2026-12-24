@@ -1,0 +1,45 @@
+# Hand-written requests for the skills added in Esger-2.1: request, commands, context. Held out: written before any training phrases for them; never tune on these.
+press next again and again until review order appears	CLICK_UNTIL|next|review order
+keep pressing skip until you reach the end screen	CLICK_UNTIL|skip|end screen
+click continue until you see all done	CLICK_UNTIL|continue|all done
+keep hitting show more until it is gone	CLICK_WHILE|show more
+keep clicking dismiss as long as it's there	CLICK_WHILE|dismiss
+click every remove button	CLICK_ALL|remove
+press all of the like buttons	CLICK_ALL|like
+open all the links	CLICK_ALL|links
+select all the checkboxes	TICK_ALL
+check all the boxes on this page	TICK_ALL
+clear all the checkboxes	UNTICK_ALL
+untick all of them	UNTICK_ALL
+wait until you see payment received	WAIT_FOR|payment received
+wait for the download to say complete	WAIT_FOR|complete
+wait till please wait goes away	WAIT_GONE|please wait
+wait for half a minute	WAIT|half a minute
+hold on for 15 seconds	WAIT|15 seconds
+when scan complete shows up click close	WAIT_FOR|scan complete ; CLICK|close
+as soon as join now appears click it	WAIT_FOR|join now ; CLICK|join now
+tell me what's on the screen	DESCRIBE
+what app is this	DESCRIBE
+what are the buttons on this screen	DESCRIBE
+what does the error message say	READ|error message
+read out the total	READ|total
+what's written in the subject field	READ|subject
+what is the font size set to	READ|font size
+is there a logout button here	CHECK|logout
+is dark mode turned on	CHECK|dark mode
+can you see a print button	CHECK|print
+is remember me checked	CHECK|remember me
+how many delete buttons are there	HOW_MANY|delete
+count the checkboxes	HOW_MANY|checkboxes
+how many unread messages can you see	HOW_MANY|unread messages
+read the whole page to me	READ_PAGE
+what does this page say	READ_PAGE
+again	AGAIN
+one more time please	AGAIN
+do the same thing 3 more times	AGAIN|x3
+open chrome, wait 3 seconds and then maximize it	OPEN|chrome ; WAIT|3 seconds ; MAXIMIZE
+click refresh, wait for results to appear and then click the first link	CLICK|refresh ; WAIT_FOR|results ; CLICK|link
+tick all the boxes then press submit	TICK_ALL ; CLICK|submit
+scroll to the bottom and tell me what the total says	BOTTOM ; READ|total
+wait 2 minutes and then pause the music	WAIT|2 minutes ; PLAY_PAUSE
+is the wifi switch on	CHECK|wifi

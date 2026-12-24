@@ -1,13 +1,15 @@
 //! Turns what the model understood into Esger's action script, one action per line (see esger/script.py).
 //!
 //! The network only chooses commands and points. Which clicks and keys a command means is decided
-//! here, by plain rules. Saving a file needs a look in between, to see whether a Save window came up;
-//! what is still to be done is then written into the script as a note and read back on the next turn,
-//! so nothing has to be remembered anywhere else.
+//! here, by plain rules. After anything that changes the screen, a command about a control on it needs
+//! a new look, so the script stops there. What is still to be done is written into the script as a note
+//! and read back on the next turn, so nothing has to be remembered anywhere else. Waiting, clicking
+//! until something shows up, and saving under a name work the same way.
 
-use crate::commands::{Command, SETTINGS, SHORTCUTS};
+use crate::commands::{Command, AIMED, GROUPED, SETTINGS, SHORTCUTS};
 use crate::json::{text, Json};
-use crate::screen::Screen;
+use crate::screen::{normal, Control, Screen};
+use std::hash::{Hash, Hasher};
 
 const SITES: &[(&str, &str)] = &[
     ("youtube", "youtube.com"), ("google", "google.com"), ("gmail", "mail.google.com"), ("facebook", "facebook.com"),
@@ -43,14 +45,22 @@ pub const ASKS: &[(&str, &str, &str)] = &[
     ("GOOGLE", "What should I search for?", "search"),
     ("NAME", "What should I call the file?", "name"),
 ];
-const NOTE: &str = "# esger-2.0 next: ";
+const NOTE: &str = "# esger-2.1 next: ";
 const HELP: &str = "Ask me things like: open notepad and write hello, save it as notes; search YouTube for lofi; volume up; \
-    click the second Delete; open Wi-Fi settings; what is 15% of 2400; youtube kholo.";
-const WHO: &str = "I'm Esger-2.0, a small model made for Esger. I run on this PC, offline, and handle simple commands.";
-pub const CANT: &str = "Sorry, I can't do that one. I'm Esger-2.0, a small model for simple commands, like “open notepad and \
+    click the second Delete; open Wi-Fi settings; what is 15% of 2400; keep clicking next until you see finish; what's on my screen.";
+const WHO: &str = "I'm Esger-2.1, a small model made for Esger. I run on this PC, offline, and handle simple commands.";
+pub const CANT: &str = "Sorry, I can't do that one. I'm Esger-2.1, a small model for simple commands, like “open notepad and \
     write hello”. For bigger jobs, choose another model in Settings.";
 pub const UNSURE: &str =
     "I'm not sure what you meant. Try saying it more simply, like “open chrome” or “search for train tickets”.";
+
+/// How often to look again for a control that isn't there yet, after something changed the screen.
+const PATIENCE: usize = 4;
+/// How often "click next until ..." clicks before it gives up.
+const MOST_CLICKS: usize = 40;
+/// How often to wait for something, 25 seconds each time.
+const MOST_WAITS: usize = 12;
+const LONGEST_READ: usize = 700;
 
 /// A string the script parser reads back exactly.
 fn quoted(s: &str) -> String {
@@ -343,6 +353,11 @@ struct Writer<'a> {
     fresh: bool,
     /// Nothing so far can have changed which controls are on screen, so their numbers still hold.
     same_screen: bool,
+    /// The request the commands came from, and the question it answered.
+    origin: (&'a str, &'a str),
+    /// How the script before went, and what the screen was like then.
+    news: &'a str,
+    looked: &'a str,
     ended: bool,
 }
 
@@ -365,10 +380,16 @@ impl Writer<'_> {
     fn later(&mut self, commands: &[Command]) {
         let next = commands.iter().map(|c| {
             let args = c.args.iter().map(|a| text(a.as_str())).collect();
-            Json::List(vec![text(c.intent.as_str()), Json::List(args), Json::Number(c.count as f64)])
+            let at = c.at.map_or(Json::Null, |n| Json::Number(n as f64));
+            let numbers = [Json::Number(c.count as f64), at, Json::Number(c.tries as f64)];
+            Json::List([text(c.intent.as_str()), Json::List(args)].into_iter().chain(numbers).collect())
         });
         let done = Json::List(self.done.iter().map(|d| text(d.as_str())).collect());
-        let plan = Json::Object(vec![("done".into(), done), ("next".into(), Json::List(next.collect()))]);
+        let next = Json::List(next.collect());
+        let (asked, about) = (text(self.origin.0), text(self.origin.1));
+        let plan = vec![("done".into(), done), ("next".into(), next), ("asked".into(), asked), ("about".into(), about),
+            ("screen".into(), text(&fingerprint(self.screen)))];
+        let plan = Json::Object(plan);
         self.line(format!("{NOTE}{plan}"));
     }
 
@@ -439,10 +460,196 @@ impl Writer<'_> {
         }
     }
 
+    /// The first control that this is about, or why there is none.
+    fn missing(&mut self, c: &Command) {
+        let shown = brief(&c.args[0]);
+        self.stop(&format!("I couldn't find “{shown}” on the screen."));
+    }
+
+    /// Looks again a moment later: the screen may still be on its way. False if that has been tried enough.
+    fn try_later(&mut self, c: &Command, rest: &[Command]) -> bool {
+        if c.tries == 0 || c.tries > PATIENCE {
+            return false;
+        }
+        self.later(&[&[Command { tries: c.tries + 1, ..c.clone() }], rest].concat());
+        self.line("wait 0.4");
+        self.line("look");
+        self.ended = true;
+        true
+    }
+
+    /// Commands that go by what is on the screen right now. False if this isn't one of them.
+    fn by_sight(&mut self, c: &Command, rest: &[Command]) -> bool {
+        let shown = c.args.first().map_or(String::new(), |a| brief(a));
+        let again = Command { tries: c.tries + 1, ..c.clone() };
+        let seen = c.control.or(c.fits.first().copied()).and_then(|id| self.screen.find(id));
+        match c.intent.as_str() {
+            "CLICK_ALL" => {
+                let open = |id: &&u32| self.screen.find(**id).is_some_and(|c| !c.states.iter().any(|s| s == "disabled"));
+                let ids: Vec<u32> = c.fits.iter().filter(open).take(MOST_CLICKS).copied().collect();
+                if ids.is_empty() {
+                    if !self.try_later(c, rest) {
+                        self.missing(c);
+                    }
+                    return true;
+                }
+                ids.iter().for_each(|id| self.line(format!("click {id}")));
+                self.done.push(format!("clicked {} of them ({shown})", ids.len()));
+            }
+            "TICK_ALL" | "UNTICK_ALL" => {
+                let tick = c.intent == "TICK_ALL";
+                let boxes: Vec<&Control> = self.screen.controls.iter().filter(|c| c.role == "checkbox").collect();
+                if boxes.is_empty() {
+                    if !self.try_later(c, rest) {
+                        self.stop("I can't see any checkboxes on the screen.");
+                    }
+                    return true;
+                }
+                let is = |c: &Control, state: &str| c.states.iter().any(|s| s == state);
+                let wrong: Vec<u32> = boxes.iter().filter(|c| is(c, "on") != tick && !is(c, "disabled")).map(|c| c.id).collect();
+                wrong.iter().for_each(|id| self.line(format!("click {id}")));
+                let what = if tick { "ticked" } else { "unticked" };
+                self.done.push(match wrong.len() {
+                    0 => format!("they were all {what} already"),
+                    1 => format!("{what} 1 box"),
+                    n => format!("{what} {n} boxes"),
+                });
+            }
+            "CLICK_UNTIL" if self.screen.shows(&c.args[1]) => {
+                self.done.push(match c.tries {
+                    0 => format!("“{}” is already on the screen", brief(&c.args[1])),
+                    n => format!("clicked {shown} {n} time{} until “{}” showed up", if n == 1 { "" } else { "s" }, brief(&c.args[1])),
+                });
+            }
+            "CLICK_UNTIL" | "CLICK_WHILE" => {
+                if c.tries >= MOST_CLICKS {
+                    self.stop(&format!("I clicked {shown} {MOST_CLICKS} times and stopped there."));
+                    return true;
+                }
+                if c.tries > 2 && self.news.contains("The screen did not change") && self.looked == fingerprint(self.screen) {
+                    self.stop(&format!("Clicking {shown} doesn't change anything any more, so I stopped after {} times.", c.tries));
+                    return true;
+                }
+                let Some(id) = c.control.or(c.fits.first().copied().filter(|_| c.fits.len() == 1)) else {
+                    if c.tries > 0 && c.intent == "CLICK_WHILE" {
+                        self.done.push(format!("clicked {shown} until it was gone"));
+                    } else {
+                        self.missing(c);
+                    }
+                    return true;
+                };
+                self.later(&[&[again], rest].concat());
+                self.line(format!("click {id}"));
+                self.line("look");
+                self.ended = true;
+            }
+            "WAIT_FOR" | "WAIT_GONE" => {
+                let gone = c.intent == "WAIT_GONE";
+                if self.screen.shows(&c.args[0]) != gone {
+                    self.done.push(if gone { format!("{shown} is gone") } else { format!("{shown} is there") });
+                } else if c.tries >= MOST_WAITS {
+                    let state = if gone { "is still there" } else { "hasn't shown up" };
+                    self.stop(&format!("“{shown}” {state} after five minutes, so I stopped waiting."));
+                } else {
+                    self.later(&[&[again], rest].concat());
+                    self.line(format!("wait {}{}", if gone { "gone " } else { "" }, quoted(c.args[0].trim())));
+                    self.line("look");
+                    self.ended = true;
+                }
+            }
+            "WAIT" => match seconds(&c.args[0]) {
+                Some(n) => self.line(format!("wait {n}")),
+                None => self.stop(&format!("I don't know how long “{shown}” is.")),
+            },
+            "DESCRIBE" => {
+                let said = describe(self.screen);
+                self.done.push(said);
+            }
+            "READ" => match seen {
+                Some(c) if c.states.iter().any(|s| s == "password") => self.stop("That's a password box, so I don't read it out."),
+                Some(c) => {
+                    let label = normal(&c.name).len() <= 40 && matches!(c.role.as_str(), "text" | "header");
+                    let name = c.name.trim().trim_end_matches(':');
+                    self.done.push(if !c.value.is_empty() {
+                        format!("{name}: {}", c.value.split_whitespace().collect::<Vec<_>>().join(" "))
+                    } else if let Some(o) = self.screen.beside(c).filter(|_| label) {
+                        format!("{name}: {}", if o.value.is_empty() { &o.name } else { &o.value })
+                    } else if matches!(c.role.as_str(), "edit" | "combobox" | "spinner") {
+                        format!("{name} is empty")
+                    } else {
+                        format!("it says “{name}”")
+                    });
+                }
+                None if self.try_later(c, rest) => {}
+                None => self.missing(c),
+            },
+            "CHECK" => match seen {
+                Some(_) if c.control.is_none() && c.fits.len() > 1 => {
+                    self.done.push(format!("yes, I can see {} that fit “{shown}”", c.fits.len()));
+                }
+                Some(c) => {
+                    let is = |state: &str| c.states.iter().any(|s| s == state);
+                    let name = c.name.trim().trim_end_matches(':');
+                    let state = if is("disabled") {
+                        "is there, but greyed out"
+                    } else if is("on") {
+                        "is on"
+                    } else if is("off") {
+                        "is off"
+                    } else if is("selected") {
+                        "is there and selected"
+                    } else {
+                        "is there, and it can be used"
+                    };
+                    self.done.push(format!("“{name}” {state}"));
+                }
+                None if self.try_later(c, rest) => {}
+                None => self.done.push(format!("no, I can't see “{shown}” in this window")),
+            },
+            "HOW_MANY" => match c.fits.len() {
+                0 if self.try_later(c, rest) => {}
+                n => self.done.push(format!("I can see {n} that fit “{shown}” in this window")),
+            },
+            "READ_PAGE" => {
+                self.later(&[&[Command::new("READ_OUT", &[])], rest].concat());
+                self.line("read");
+                self.ended = true;
+            }
+            "READ_OUT" => {
+                let page = between(self.news).split_whitespace().collect::<Vec<_>>().join(" ");
+                let start: String = page.chars().take(LONGEST_READ).collect();
+                let more = if start.len() < page.len() { "… (there's more)" } else { "" };
+                self.done.push(if page.is_empty() { "I couldn't read any text there".into() } else { format!("it says: {start}{more}") });
+            }
+            _ => return false,
+        }
+        true
+    }
+
     fn write(&mut self, c: &Command, rest: &[Command]) {
+        const BY_SIGHT: [&str; 7] =
+            ["TICK_ALL", "UNTICK_ALL", "DESCRIBE", "READ_PAGE", "WAIT_FOR", "WAIT_GONE", "SAVE_CHECK"];
+        let intent = c.intent.as_str();
+        let looks = !c.args.is_empty() && (AIMED.contains(&intent) || GROUPED.contains(&intent)) || BY_SIGHT.contains(&intent);
+        if looks && !self.same_screen {
+            // What is on the screen now isn't what was there when the request came.
+            return self.look_then(Command { tries: 1, ..c.clone() }, rest);
+        }
+        if self.by_sight(c, rest) {
+            self.same_screen &= matches!(intent, "DESCRIBE" | "READ" | "CHECK" | "HOW_MANY" | "WAIT" | "READ_OUT");
+            return;
+        }
+        if AIMED.contains(&intent) && !c.args.is_empty() && c.control.is_none() {
+            if c.fits.is_empty() && self.try_later(c, rest) {
+                return;
+            }
+            if c.fits.len() > 1 {
+                let (n, what) = (c.fits.len(), brief(&c.args[0]));
+                return self.stop(&format!("I can see {n} that fit “{what}”. Tell me which, like “the second one” or “the last {what}”."));
+            }
+        }
         let arg = c.args.first().map_or("", |a| a.trim()).to_string();
         let shown = brief(&arg);
-        let intent = c.intent.as_str();
         if arg.is_empty() && intent != "NAME" && ASKS.iter().any(|a| a.0 == intent) {
             return self.ask(intent);
         }
@@ -640,8 +847,102 @@ impl Writer<'_> {
     }
 }
 
+/// What is known from before this turn.
+#[derive(Default)]
+pub struct Before<'a> {
+    pub done: Vec<String>,
+    /// The request, and which question it answered.
+    pub asked: &'a str,
+    pub about: &'a str,
+    /// How the last script went, and what the screen was like when it was written.
+    pub news: &'a str,
+    pub looked: &'a str,
+}
+
+/// What an earlier script left to do.
+#[derive(Default)]
+pub struct Pending {
+    pub commands: Vec<Command>,
+    pub done: Vec<String>,
+    pub asked: String,
+    pub about: String,
+    pub looked: String,
+}
+
+/// Tells two screens apart, down to a single letter; the picture that Esger compares misses small changes.
+fn fingerprint(screen: &Screen) -> String {
+    let mut h = std::hash::DefaultHasher::new();
+    screen.title.hash(&mut h);
+    for c in &screen.controls {
+        (&c.role, &c.name, &c.value, &c.states, c.x as i32, c.y as i32).hash(&mut h);
+    }
+    format!("{:x}", h.finish())
+}
+
+/// "10 seconds", "half a minute", "two mins" in seconds.
+fn seconds(s: &str) -> Option<f64> {
+    const WORDS: [(&str, f64); 16] = [
+        ("a", 1.0), ("an", 1.0), ("one", 1.0), ("two", 2.0), ("three", 3.0), ("four", 4.0), ("five", 5.0), ("six", 6.0),
+        ("seven", 7.0), ("eight", 8.0), ("nine", 9.0), ("ten", 10.0), ("fifteen", 15.0), ("twenty", 20.0), ("thirty", 30.0),
+        ("half", 0.5),
+    ];
+    let s = s.to_lowercase();
+    let split = s.find(|c: char| c.is_ascii_alphabetic()).filter(|i| *i > 0 && s.as_bytes()[i - 1].is_ascii_digit());
+    let s = split.map_or(s.clone(), |i| format!("{} {}", &s[..i], &s[i..])); // "10s"
+    let (mut n, mut unit) = (None, 1.0);
+    for w in s.split_whitespace() {
+        let w = w.trim_end_matches(['.', ',', '!']);
+        if let Some(x) = w.parse().ok().or(WORDS.iter().find(|(k, _)| *k == w).map(|(_, x)| *x)) {
+            n = n.or(Some(x));
+        } else if w.starts_with("min") {
+            unit = 60.0;
+        } else if w == "moment" || w == "bit" || w == "while" {
+            unit = 2.0;
+        }
+    }
+    n.map(|n: f64| (n * unit).clamp(0.1, 600.0))
+}
+
+/// The text that a `read` brought back.
+fn between(news: &str) -> &str {
+    let inside = news.split_once("<<<\n").and_then(|(_, rest)| rest.rsplit_once("\n>>>"));
+    inside.map_or("", |(text, _)| text)
+}
+
+/// The screen in a few words.
+fn describe(screen: &Screen) -> String {
+    if screen.title.is_empty() {
+        return "you're on the desktop; no window is open in front".into();
+    }
+    const KINDS: [(&[&str], &str); 5] = [
+        (&["button", "menuitem", "tab"], "buttons and tabs"), (&["edit", "combobox", "spinner", "document"], "boxes to type in"),
+        (&["checkbox", "radio"], "options"), (&["link"], "links"), (&["listitem", "treeitem", "cell"], "items"),
+    ];
+    let mut out = format!("this is “{}”", brief(&screen.title));
+    for (roles, title) in KINDS {
+        let mut names: Vec<String> = Vec::new();
+        for c in screen.controls.iter().filter(|c| roles.contains(&c.role.as_str())) {
+            let name = brief(&c.name);
+            if !name.is_empty() && !names.contains(&name) && !["Minimize", "Maximize", "Close"].contains(&name.as_str()) {
+                names.push(name);
+            }
+        }
+        if !names.is_empty() {
+            let more = if names.len() > 6 { format!(" and {} more", names.len() - 6) } else { String::new() };
+            names.truncate(6);
+            out += &format!("; {title}: {}{more}", names.join(", "));
+        }
+    }
+    let texts: Vec<String> = screen.controls.iter().filter(|c| c.role == "text").take(3).map(|c| brief(&c.name)).collect();
+    if !texts.is_empty() {
+        out += &format!("; it says: {}", texts.join(" / "));
+    }
+    out
+}
+
 /// The script for some commands: it ends with done, with ask, or with look to carry on afterwards.
-pub fn write(commands: &[Command], screen: &Screen, done: Vec<String>) -> String {
+pub fn write(commands: &[Command], screen: &Screen, before: Before) -> String {
+    let Before { done, asked, about, news, looked } = before;
     let chat = |w: &str| commands.iter().any(|c| c.intent == w);
     let work: Vec<Command> = commands
         .iter()
@@ -671,6 +972,9 @@ pub fn write(commands: &[Command], screen: &Screen, done: Vec<String>) -> String
         browser: BROWSERS.contains(&screen.app.as_str()),
         fresh: false,
         same_screen: true,
+        origin: (asked, about),
+        news,
+        looked,
         ended: false,
     };
     for (i, c) in work.iter().enumerate() {
@@ -686,15 +990,22 @@ pub fn write(commands: &[Command], screen: &Screen, done: Vec<String>) -> String
 }
 
 /// What an earlier script said was still to do, and what it had done by then.
-pub fn pending(script: &str) -> (Vec<Command>, Vec<String>) {
+pub fn pending(script: &str) -> Pending {
     let plan = script.lines().rev().find_map(|l| Json::parse(l.strip_prefix(NOTE)?));
     let Some(plan) = plan else { return Default::default() };
     let next = plan.get("next").list().iter().filter_map(|c| {
-        let [intent, args, count] = c.list() else { return None };
+        let [intent, args, count, at, tries] = c.list() else { return None };
         let args: Vec<&str> = args.list().iter().map(Json::text).collect();
-        Some(Command { count: count.number()? as usize, ..Command::new(intent.text(), &args) })
+        let (at, tries) = (at.number().map(|n| n as usize), tries.number()? as usize);
+        Some(Command { count: count.number()? as usize, at, tries, ..Command::new(intent.text(), &args) })
     });
-    (next.collect(), plan.get("done").list().iter().map(|d| d.text().to_string()).collect())
+    Pending {
+        commands: next.collect(),
+        done: plan.get("done").list().iter().map(|d| d.text().to_string()).collect(),
+        asked: plan.get("asked").text().into(),
+        about: plan.get("about").text().into(),
+        looked: plan.get("screen").text().into(),
+    }
 }
 
 /// A failed step, in words for the user. None if nothing failed.
@@ -707,6 +1018,8 @@ pub fn explain(news: &str, script: &str) -> Option<String> {
         let what = named.map_or("that".into(), |n| format!("“{n}”"));
         return Some(if error.starts_with("the user stopped this step") {
             "Okay, I didn't do that.".into()
+        } else if ran.starts_with("wait ") && error.contains("after 25 seconds") {
+            return None; // still waiting; the note in the script says for how long
         } else if error.starts_with("nothing called") {
             format!("I couldn't find {what} on the screen.")
         } else if error.contains("controls are called") {
@@ -805,27 +1118,87 @@ mod tests {
         }
     }
 
+    fn screen(rows: &str) -> Screen {
+        Screen::read(&format!("Active window: \"Page\" (x.exe)\nControls:\n{rows}"))
+    }
+
+    fn fresh(commands: &[Command], screen: &Screen) -> String {
+        write(commands, screen, Before { asked: "do it", about: "none", ..Default::default() })
+    }
+
+    fn go_on(script: &str, screen: &Screen, news: &str) -> String {
+        let p = pending(script);
+        write(&p.commands, screen, Before { done: p.done, asked: &p.asked, about: &p.about, news, looked: &p.looked })
+    }
+
     #[test]
-    fn numbers_are_used_only_while_the_screen_is_the_same() {
-        let click = Command { control: Some(12), ..Command::new("CLICK", &["Save"]) };
-        assert!(write(&[click.clone()], &Screen::default(), vec![]).starts_with("click 12\n"));
-        let after = write(&[Command::new("OPEN", &["notepad"]), click.clone()], &Screen::default(), vec![]);
-        assert!(after.contains("click \"Save\"\n"), "{after}");
-        let twice = write(&[click.clone(), click], &Screen::default(), vec![]);
-        assert!(twice.starts_with("click 12\nclick \"Save\"\n"), "{twice}");
+    fn it_looks_again_once_the_screen_has_changed() {
+        let click = Command { control: Some(12), at: Some(1), ..Command::new("CLICK", &["Save"]) };
+        assert!(fresh(&[click.clone()], &Screen::default()).starts_with("click 12\n"));
+        let script = fresh(&[Command::new("OPEN", &["notepad"]), click], &Screen::default());
+        assert!(script.starts_with("open \"notepad\"\n# ") && script.ends_with("\nlook\n"), "{script}");
+        let p = pending(&script);
+        assert_eq!((p.asked.as_str(), p.commands[0].at, p.commands[0].control), ("do it", Some(1), None));
+        // Not there yet: a few more looks, then the name is left to Esger, which waits and explains.
+        let mut script = script;
+        for _ in 0..PATIENCE {
+            script = go_on(&script, &Screen::default(), "");
+            assert!(script.contains("\nwait 0.4\nlook\n"), "{script}");
+        }
+        assert!(go_on(&script, &Screen::default(), "").starts_with("click \"Save\"\n"));
     }
 
     #[test]
     fn saving_carries_on_after_a_look() {
-        let first = write(&[Command::new("SAVE_AS", &["a \"b\"\\c"]), Command::new("COPY", &[])], &Screen::default(), vec!["opened x".into()]);
+        let first = fresh(&[Command::new("SAVE_AS", &["a \"b\"\\c"]), Command::new("COPY", &[])], &Screen::default());
         assert!(first.starts_with("press ctrl+s\n# ") && first.ends_with("look\n"));
-        let (next, done) = pending(&first);
-        assert_eq!(done, ["opened x"]);
-        let screen = Screen { title: "Save As".into(), ..Default::default() };
-        let second = write(&next, &screen, done);
+        let second = go_on(&first, &Screen { title: "Save As".into(), ..Default::default() }, "");
         assert!(second.starts_with("fill \"File name:\" \"a \\\"b\\\"\\\\c\"\nclick button \"Save\"\n"), "{second}");
-        let (next, done) = pending(&second);
-        assert!(write(&next, &Screen::default(), done).starts_with("press ctrl+c\ndone Opened x, saved it as"));
+        assert!(go_on(&second, &Screen::default(), "").starts_with("press ctrl+c\ndone Saved it as"));
+    }
+
+    #[test]
+    fn it_clicks_until_something_shows_up() {
+        let c = Command { control: Some(3), ..Command::new("CLICK_UNTIL", &["next", "finish"]) };
+        let one = fresh(&[c], &screen("3 button \"Next\" 5,5"));
+        assert!(one.contains("\nclick 3\nlook\n"), "{one}");
+        let end = go_on(&one, &screen("4 button \"Finish\" 5,5"), "");
+        assert_eq!(end, "done Clicked next 1 time until “finish” showed up.\n");
+        assert!(go_on(&one, &screen("4 button \"Other\" 5,5"), "").starts_with("done I couldn't find"));
+    }
+
+    #[test]
+    fn it_ticks_only_what_is_not_ticked() {
+        let boxes = screen("1 checkbox \"A\" [on] 5,5\n2 checkbox \"B\" [off] 5,9\n3 checkbox \"C\" [off, disabled] 5,20");
+        assert_eq!(fresh(&[Command::new("TICK_ALL", &[])], &boxes), "click 2\ndone Ticked 1 box.\n");
+        assert_eq!(fresh(&[Command::new("UNTICK_ALL", &[])], &boxes), "click 1\ndone Unticked 1 box.\n");
+    }
+
+    #[test]
+    fn it_waits_and_then_goes_on() {
+        let commands = [Command::new("WAIT_FOR", &["Ready"]), Command::new("COPY", &[])];
+        let one = fresh(&commands, &screen("1 text \"Busy\" 5,5"));
+        assert!(one.contains("\nwait \"Ready\"\nlook\n"), "{one}");
+        let late = "What happened:\nFAILED wait \"Ready\": \"Ready\" did not appear after 25 seconds. Everything after it was skipped.";
+        assert_eq!(explain(late, &one), None);
+        assert!(go_on(&one, &screen("1 text \"Busy\" 5,5"), late).contains("wait \"Ready\""));
+        assert_eq!(go_on(&one, &screen("1 text \"Ready to go\" 5,5"), ""), "press ctrl+c\ndone Ready is there, copied.\n");
+        assert_eq!([seconds("10 seconds"), seconds("half a minute"), seconds("2 mins"), seconds("10s"), seconds("x")],
+                   [Some(10.0), Some(30.0), Some(120.0), Some(10.0), None]);
+    }
+
+    #[test]
+    fn it_answers_about_the_screen() {
+        let s = screen("1 text \"Total\" 5,50\n2 text \"₹499\" 90,52\n3 edit \"Email\" 5,80 = \"a@b.c\"\n4 checkbox \"Wi-Fi\" [on] 5,99\n5 edit \"PIN\" [password] 5,120");
+        let read = |intent: &str, id| fresh(&[Command { control: id, ..Command::new(intent, &["it"]) }], &s);
+        assert_eq!(read("READ", Some(1)), "done Total: ₹499.\n");
+        assert_eq!(read("READ", Some(3)), "done Email: a@b.c.\n");
+        assert_eq!(read("READ", Some(5)), "done That's a password box, so I don't read it out.\n");
+        assert_eq!(read("CHECK", Some(4)), "done “Wi-Fi” is on.\n");
+        assert_eq!(read("CHECK", None), "done No, I can't see “it” in this window.\n");
+        let page = fresh(&[Command::new("READ_PAGE", &[])], &s);
+        assert!(page.ends_with("\nread\n"));
+        assert_eq!(go_on(&page, &s, "read: text\n<<<\nHello\nthere\n>>>"), "done It says: Hello there.\n");
     }
 
     #[test]

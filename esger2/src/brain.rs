@@ -1,6 +1,7 @@
 //! One turn of Esger's conversation: what was asked and what is on screen in, a script out.
 
-use crate::actions::{self, ASKS};
+use crate::actions::{self, Before, ASKS};
+use crate::commands::Command;
 use crate::json::Json;
 use crate::net::Model;
 use crate::screen::Screen;
@@ -17,6 +18,8 @@ pub struct Turn {
     /// How that script went.
     pub news: String,
     pub screen: String,
+    /// What the user asked before this, latest last.
+    pub earlier: Vec<String>,
     /// The user spoke, and only the sound came through.
     pub sound: bool,
 }
@@ -24,41 +27,71 @@ pub struct Turn {
 impl Turn {
     pub fn from_json(j: &Json) -> Turn {
         let get = |k: &str| j.get(k).text().to_string();
+        let earlier = j.get("earlier").list().iter().map(|e| e.text().to_string()).collect();
         let (asked, before) = (get("asked"), get("before"));
-        Turn { asked, before, news: get("news"), screen: get("screen"), sound: *j.get("sound") == Json::Bool(true) }
+        Turn { asked, before, news: get("news"), screen: get("screen"), earlier, sound: *j.get("sound") == Json::Bool(true) }
     }
 }
 
 pub fn reply(model: &Model, turn: &Turn) -> String {
     let screen = Screen::read(&turn.screen);
     if !turn.asked.is_empty() {
-        return request(model, &turn.asked, &turn.before, &screen);
+        return request(model, turn, &screen);
     }
     if turn.sound {
         return "done I can't hear. Type it, or click the text box and press Win+H to dictate.\n".into();
     }
-    if let Some(problem) = actions::explain(&turn.news, &turn.before) {
+    // What a page says is no news about the script.
+    let news = match (turn.news.split_once("<<<\n"), turn.news.rsplit_once("\n>>>")) {
+        (Some((a, _)), Some((_, b))) => format!("{a}{b}"),
+        _ => turn.news.clone(),
+    };
+    if let Some(problem) = actions::explain(&news, &turn.before) {
         return format!("done {problem}\n");
     }
-    let news = turn.news.to_lowercase();
+    let news = news.to_lowercase();
     if ["script was interrupted", "user was using the mouse or keyboard", "user pressed stop"].iter().any(|w| news.contains(w)) {
         return "done I stopped, because you took over. Say it again if you still want it.\n".into();
     }
-    let (commands, done) = actions::pending(&turn.before);
-    if commands.is_empty() {
+    let mut p = actions::pending(&turn.before);
+    if p.commands.is_empty() {
         return "done Done.\n".into();
     }
-    actions::write(&commands, &screen, done)
+    if !p.asked.is_empty() {
+        // The same request means the same commands; what they point at depends on the screen as it is now.
+        let now = model.understand(&p.asked, &p.about, &screen).commands;
+        for c in &mut p.commands {
+            if let Some(n) = c.at.and_then(|at| now.get(at)).filter(|n| n.args == c.args) {
+                (c.control, c.fits) = (n.control, n.fits.clone());
+            }
+        }
+    }
+    actions::write(&p.commands, &screen, Before { done: p.done, asked: &p.asked, about: &p.about, news: &turn.news, looked: &p.looked })
 }
 
-fn request(model: &Model, text: &str, before: &str, screen: &Screen) -> String {
+fn request(model: &Model, turn: &Turn, screen: &Screen) -> String {
+    let (mut text, before) = (turn.asked.as_str(), turn.before.as_str());
     if !text.bytes().any(|b| b.is_ascii_alphanumeric()) {
         return "done Sorry, I only understand English and simple Hinglish so far.\n".into();
     }
     // If the last script ended with a question, this may be the answer to it.
     let last = before.trim_end().lines().last().and_then(|l| l.strip_prefix("ask "));
     let about = last.and_then(|q| ASKS.iter().find(|a| a.1 == q));
-    let mut understood = model.understand(text, about.map_or("none", |a| a.2), screen);
+    let mut context = about.map_or("none", |a| a.2);
+    let mut understood = model.understand(text, context, screen);
+    if let [Command { intent, count, .. }] = &understood.commands[..] {
+        if intent == "AGAIN" && understood.sure >= SURE {
+            // The last request that wasn't itself "do it again"
+            let count = *count;
+            let last = turn.earlier.iter().rev().take(8).find_map(|e| {
+                let u = model.understand(e, "none", screen);
+                (u.sure >= SURE && !u.commands.iter().any(|c| c.intent == "AGAIN")).then_some((e, u))
+            });
+            let Some((asked, mut u)) = last else { return "done There's nothing to repeat yet.\n".into() };
+            u.commands = vec![u.commands; count].concat();
+            (text, context, understood) = (asked, "none", u);
+        }
+    }
     if let Some((intent @ ("DOUBLE" | "RIGHT"), ..)) = about {
         for c in understood.commands.iter_mut().filter(|c| c.intent == "CLICK") {
             c.intent = intent.to_string();
@@ -72,9 +105,10 @@ fn request(model: &Model, text: &str, before: &str, screen: &Screen) -> String {
     }
     let mut done = Vec::new();
     if about.is_some_and(|a| a.0 == "NAME") && understood.commands[0].intent == "NAME" {
-        let (rest, was_done) = actions::pending(before); // carry on with what was waiting for the name
-        understood.commands.extend(rest);
-        done = was_done;
+        let p = actions::pending(before); // carry on with what was waiting for the name
+        // Those point into the earlier request, so they go by name from here.
+        understood.commands.extend(p.commands.into_iter().map(|c| Command { at: None, ..c }));
+        done = p.done;
     }
-    actions::write(&understood.commands, screen, done)
+    actions::write(&understood.commands, screen, Before { done, asked: text, about: context, ..Default::default() })
 }
