@@ -32,6 +32,7 @@ _MONEY = _any(
     "pay", "pay now", r"pay (?:with|using|₹|\$|€|£).*", "buy", "buy now", "buy it now", r"place (?:your |my )?order", "purchase",
     r"(?:complete|confirm|submit) (?:the |your |my )?(?:payment|purchase|order|booking|transfer|transaction)", "send money",
     r"transfer (?:money|funds|now)", "donate", "place bid", "book now", r"start (?:paid |my )?subscription",
+    r"reserve(?: now)?", r"confirm (?:and|&) (?:pay|book)", r"upgrade (?:now|plan|to (?:pro|premium|plus))", "go premium", "get pro",
     "pagar", "comprar", "payer", "acheter", "bezahlen", "kaufen", "jetzt kaufen", "भुगतान करें", "खरीदें", "अभी खरीदें",
 )  # fmt: skip
 _FOREVER = _any(
@@ -45,7 +46,8 @@ _SEND = _any(
 )  # fmt: skip
 _DELETE = _any(
     "delete", "discard", "remove", "uninstall", "unsubscribe", "leave group", "block", "shut down", "restart", "sign out", "log out",
-    "don't save", "replace", "overwrite", "eliminar", "borrar", "supprimer", "löschen", "हटाएं", "मिटाएं",
+    "don't save", r"cancel (?:my |your |this |the )?(?:order|booking|trip|reservation|subscription|plan|membership|appointment)",
+    r"(?:clear|empty) (?:cart|basket)", "delete all", "end meeting for all", "replace", "overwrite", "eliminar", "borrar", "supprimer", "löschen", "हटाएं", "मिटाएं",
 )  # fmt: skip
 _HARMLESS = _any(
     r"(?:remove|delete|replace) (?:filter|formatting|highlight|filters|row|column|tab|line|word|all)", r"find (?:and|&) replace",

@@ -7,7 +7,7 @@ use crate::data::{Example, Maker, Rng};
 use crate::evaluate;
 use crate::kernel::{adam, axpy, dot, hard_swish, hard_swish_back, matmul, norm_row, softmax, view, Adam, View};
 use crate::net::{Attention, Block, Init, Layout, Linear, Model, Table, D, HEAD, HEADS};
-use crate::screen::{compare, see};
+use crate::screen::{compare, mention, see};
 use crate::text::{encode, tokenize, word_of, SPECIALS, UNKNOWN};
 use std::collections::HashMap;
 use std::path::Path;
@@ -458,6 +458,30 @@ impl<'a> Tape<'a> {
         }
         let read = self.norm(l.encoded, x);
 
+        // What is on the screen, which the decoder sees too
+        let screen = (!e.controls.is_empty()).then(|| {
+            let seen = see(&e.controls);
+            let fixed = self.input(&seen.fixed, l.fixed.w.rows);
+            let c = self.linear(l.fixed, fixed);
+            let role = self.rows(l.role, seen.n, seen.roles.iter().enumerate().map(|(i, r)| (i as u32, *r, 1.0)));
+            self.add(role, c);
+            let names = self.means(l.grams, &seen.grams, &seen.gram_ends);
+            self.add(names, role);
+            let c = self.norm(l.control, names);
+            let c = self.linear(l.control_fc, c);
+            let controls = self.act(c);
+            let mentions = self.input(&mention(&seen, &e.controls, &e.text), l.mention_in.w.rows);
+            let near = self.linear(l.mention_in, mentions);
+            self.add(near, controls);
+            (seen, controls, mentions, self.norm(l.glance, near))
+        });
+        let memory = screen.as_ref().map_or(read, |s| {
+            let to = self.node(read.n + s.3.n, D);
+            self.scatter(to, read, &(0..read.n).collect::<Vec<_>>());
+            self.scatter(to, s.3, &(read.n..to.n).collect::<Vec<_>>());
+            to
+        });
+
         let t = answer.len();
         let said = std::iter::once(BOS).chain(answer.iter().map(|a| a.word)).take(t);
         let mut y = self.rows(l.said, t, said.enumerate().map(|(i, w)| (i as u32, w as u32, 1.0)));
@@ -473,7 +497,7 @@ impl<'a> Tape<'a> {
             self.scatter(y, ends, &after);
         }
         for b in &l.decoders {
-            y = self.block(b, y, Some(read), true);
+            y = self.block(b, y, Some(memory), true);
         }
         y = self.norm(l.decoded, y);
 
@@ -498,17 +522,7 @@ impl<'a> Tape<'a> {
         }
 
         let aimed: Vec<usize> = (0..t).filter(|i| answer[*i].target.is_some()).collect();
-        if !aimed.is_empty() {
-            let seen = see(&e.controls);
-            let fixed = self.input(&seen.fixed, l.fixed.w.rows);
-            let c = self.linear(l.fixed, fixed);
-            let role = self.rows(l.role, seen.n, seen.roles.iter().enumerate().map(|(i, r)| (i as u32, *r, 1.0)));
-            self.add(role, c);
-            let names = self.means(l.grams, &seen.grams, &seen.gram_ends);
-            self.add(names, role);
-            let c = self.norm(l.control, names);
-            let c = self.linear(l.control_fc, c);
-            let controls = self.act(c);
+        if let Some((seen, controls, mentions, _)) = screen.filter(|_| !aimed.is_empty()) {
             for i in aimed {
                 let a = &answer[i];
                 let (from, to) = (enc.tokens[a.span.0 - 1].start, enc.tokens[a.span.1 - 1].end);
@@ -521,6 +535,9 @@ impl<'a> Tape<'a> {
                 let c = self.scale(controls, times);
                 self.add(x, c);
                 self.add_row(x, q);
+                let m = self.linear(l.mention_out, mentions);
+                self.add(m, x);
+                let x = m;
                 let h = self.norm(l.score, x);
                 let h = self.linear(l.score_fc, h);
                 let h = self.act(h);
@@ -626,14 +643,23 @@ pub struct Options {
     pub rate: f32,
     pub seed: u64,
     pub threads: usize,
+    /// Weights to carry on from, instead of starting from nothing.
+    pub from: Option<Vec<u8>>,
 }
 
 pub fn train(o: &Options, out: &Path, tests: &Path) -> std::io::Result<()> {
     let maker = Maker::new();
-    let words = common_words(&maker, o.seed, 2400);
     let held_out = evaluate::held_out(tests)?;
+    let words = match &o.from {
+        Some(b) => Model::words_of(b).map_err(std::io::Error::other)?,
+        None => common_words(&maker, o.seed, 2400),
+    };
     let l = Layout::new(SPECIALS + words.len());
-    let mut model = Model::new(words, starting_weights(&l, o.seed));
+    let fresh = starting_weights(&l, o.seed);
+    let mut model = match &o.from {
+        Some(b) => Model::grown(b, &fresh).map_err(std::io::Error::other)?,
+        None => Model::new(words, fresh),
+    };
     println!("{} weights, {} words, {} cores, {:?}", l.total, model.words.len(), o.threads, crate::kernel::level());
     let zeros = || vec![0f32; l.total];
     let (mut m, mut v, mut average, mut turned) = (zeros(), zeros(), model.w.clone(), zeros());
@@ -658,7 +684,7 @@ pub fn train(o: &Options, out: &Path, tests: &Path) -> std::io::Result<()> {
                         if held_out.contains(&evaluate::bare(&e.text)) {
                             continue;
                         }
-                        if let Some(loss) = tape.example(l, &e, &model.vocab, &mut || hide.chance(0.04), weight) {
+                        if let Some(loss) = tape.example(l, &e, &model.vocab, &mut || hide.chance(0.15), weight) {
                             (0..3).for_each(|k| sum[k] += loss[k]);
                             done += 1;
                         }
@@ -704,11 +730,12 @@ pub fn train(o: &Options, out: &Path, tests: &Path) -> std::io::Result<()> {
             let now = Model::from_bytes(&smooth.to_bytes()).map_err(std::io::Error::other)?;
             let dev = evaluate::requests(&now, &tests.join(evaluate::TESTS[0].0))?;
             let eyes = evaluate::screens(&now, &tests.join(evaluate::TESTS[2].0))?;
+            let more = evaluate::screens(&now, &tests.join("esger2/data/screens_dev3.txt"))?;
             let made = evaluate::made_up(&now, &maker, 999, 1500);
             let [a, b, c] = sums.map(|s| s / every as f64);
             println!(
-                "step {step}: loss {a:.3} + {b:.3} + {c:.3}; dev {}/{}, screens {}/{}, made-up {:.1}% and {:.1}% of controls; {:.1} min",
-                dev.right, dev.total, eyes.right, eyes.total, made.0, made.1, started.elapsed().as_secs_f32() / 60.0
+                "step {step}: loss {a:.3} + {b:.3} + {c:.3}; dev {}/{}, screens {}/{}, from the screen {}/{}, made-up {:.1}% and {:.1}% of controls; {:.1} min",
+                dev.right, dev.total, eyes.right, eyes.total, more.right, more.total, made.0, made.1, started.elapsed().as_secs_f32() / 60.0
             );
             (sums, every) = ([0.0; 3], 0);
         }
@@ -793,7 +820,9 @@ mod tests {
             let trained = SCORES.with(|s| s.borrow_mut().take()).unwrap();
 
             let read = model.read(&enc);
-            let mut decoder = model.decoder(&read);
+            let screen = Screen { controls: e.controls.clone(), ..Default::default() };
+            let look = (!e.controls.is_empty()).then(|| model.see(&screen, &e.text));
+            let mut decoder = model.decoder(&read, look.as_ref());
             let mut said = l.said.row(&model.w, BOS).to_vec();
             let mut ran: Vec<f32> = Vec::new();
             let mut looked: Vec<f32> = Vec::new();
@@ -808,10 +837,9 @@ mod tests {
                     crate::net::linear(&model.w, l.span_in, &[first, last].concat(), &mut scores);
                     axpy(1.0, &scores, &mut said);
                     if a.target.is_some() {
-                        let screen = Screen { controls: e.controls.clone(), ..Default::default() };
                         let (from, to) = (enc.tokens[a.span.0 - 1].start, enc.tokens[a.span.1 - 1].end);
                         let pairs = compare(&see(&e.controls), &e.controls, &e.text, from, to, a.fill);
-                        looked.extend(model.look(&model.see(&screen), &[&state[..], first, last].concat(), &pairs));
+                        looked.extend(model.look(look.as_ref().unwrap(), &[&state[..], first, last].concat(), &pairs));
                     }
                 }
             }

@@ -123,7 +123,6 @@ point to the {kind} from {control}
 point to the {kind} about {control}
 point to the {kind} called {control}
 point to the {ord} {kind} from {control}
-show me the {control}
 where is the {control}
 where's the {control}
 point to the {control}

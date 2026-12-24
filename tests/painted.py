@@ -1,6 +1,7 @@
 """A window that paints everything itself, so Windows can't tell what is in it. Run by test_windows_eyes.py.
 
 painted.py app <log file>    three pages of buttons; every click is written to the file
+painted.py form <log file>    a box to type in; what is typed is written to the file
 painted.py text <text file>  shows the lines of the file, each in the font named in front of it
 """
 
@@ -36,6 +37,23 @@ def app(root: tk.Tk, canvas: tk.Canvas, log: Path) -> None:
     show("home")
 
 
+def form(root: tk.Tk, canvas: tk.Canvas, log: Path) -> None:
+    typed, active = [], []
+    box = canvas.create_rectangle(200, 120, 620, 170, fill="white", outline="#777777")
+    words = canvas.create_text(216, 145, text="Your name", anchor="w", fill="#666666", font=("Segoe UI", 12))
+    canvas.create_text(216, 260, text="Start game", anchor="w", fill="#111111", font=("Segoe UI", 12))
+    for item in (box, words):
+        canvas.tag_bind(item, "<Button-1>", lambda _: active.append(1))
+
+    def key(event: tk.Event) -> None:
+        if active and event.char.isprintable() and event.char:
+            typed.append(event.char)
+            canvas.itemconfig(words, text="".join(typed), fill="#111111")
+            log.write_text("".join(typed), "utf-8")
+
+    root.bind("<Key>", key)
+
+
 def text(canvas: tk.Canvas, file: Path) -> None:
     for i, line in enumerate(file.read_text("utf-8").splitlines()):
         family, size, front, back, words = line.split("|", 4)
@@ -51,6 +69,8 @@ canvas = tk.Canvas(root, bg="#f0f0f0", highlightthickness=0)
 canvas.pack(fill="both", expand=True)
 if sys.argv[1] == "app":
     app(root, canvas, Path(sys.argv[2]))
+elif sys.argv[1] == "form":
+    form(root, canvas, Path(sys.argv[2]))
 else:
     text(canvas, Path(sys.argv[2]))
 root.attributes("-topmost", True)

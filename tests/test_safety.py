@@ -21,21 +21,35 @@ def level(line, element=None, window=None, focused=None, pending=""):
 
 
 @pytest.mark.parametrize("name", ["Pay ₹499", "Buy now", "Place your order", "Complete purchase", "Confirm payment", "भुगतान करें",
-                                  "Delete forever", "Empty Recycle Bin", "Permanently delete", "Factory reset", "Erase disk",
+                                  "Delete forever", "Empty Recycle Bin", "Permanently delete", "Factory reset", "Erase disk", "Reserve now", "Upgrade to Pro",
                                   "Delete account", "Real-time protection"])  # fmt: skip
 def test_irreversible_clicks_wait_for_a_yes(name):
     assert level("click 1", el(name)) == APPROVE
 
 
 @pytest.mark.parametrize(
-    "name", ["Send", "Send message", "Post", "Publish", "Submit", "Delete", "Uninstall", "Don't save", "भेजें", "Senden"]
+    "name",
+    [
+        "Send",
+        "Send message",
+        "Post",
+        "Publish",
+        "Submit",
+        "Delete",
+        "Uninstall",
+        "Don't save",
+        "Cancel order",
+        "Clear cart",
+        "भेजें",
+        "Senden",
+    ],
 )
 def test_sending_and_deleting_can_be_stopped(name):
     assert level("click 1", el(name)) == REVIEW
 
 
 @pytest.mark.parametrize("name", ["Save", "File", "Sender", "Payment methods", "Postal code", "Send to back", "Find & replace",
-                                  "Remove filter", "Buyer's guide", "Undelete", "Next", "Formatting", "Blockchain", "Search"])  # fmt: skip
+                                  "Remove filter", "Buyer's guide", "Undelete", "Next", "Formatting", "Blockchain", "Search", "Cancel", "Upgrade notes"])  # fmt: skip
 def test_ordinary_clicks_are_not_slowed_down(name):
     assert level("click 1", el(name)) is None
 

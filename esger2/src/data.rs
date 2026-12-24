@@ -3,6 +3,7 @@
 //! learns to read the words around them and point at them, not to memorise them.
 
 use crate::commands::{vocab, AIMED, FILLED, SWITCHED};
+use crate::implied::{implied, Implied};
 use crate::screen::{also_called, concepts, has_name, means, normal, roles_for, Concept, Control};
 use std::collections::HashMap;
 
@@ -40,7 +41,7 @@ impl Rng {
         &from[self.below(from.len())]
     }
 
-    fn weighted(&mut self, weights: &[f32]) -> usize {
+    pub(crate) fn weighted(&mut self, weights: &[f32]) -> usize {
         let mut x = self.unit() * weights.iter().sum::<f32>();
         for (i, w) in weights.iter().enumerate() {
             x -= w;
@@ -69,6 +70,7 @@ pub struct Maker {
     by_key: HashMap<&'static str, usize>,
     aimed: HashMap<&'static str, Words>,
     concepts: &'static [Concept],
+    pub(crate) implied: Vec<Implied>,
 }
 
 /// One command of an example.
@@ -135,7 +137,7 @@ fn family_free(r: &mut Rng) -> bool {
     r.chance(0.2)
 }
 
-fn capital(s: &str) -> String {
+pub(crate) fn capital(s: &str) -> String {
     let mut c = s.chars();
     c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
 }
@@ -218,18 +220,18 @@ impl Maker {
                 None => aimed.entry(current).or_default().push(l),
             }
         }
-        Maker { lists, families, by_key, aimed, concepts: concepts() }
+        Maker { lists, families, by_key, aimed, concepts: concepts(), implied: implied() }
     }
 
-    fn any(&self, r: &mut Rng, list: &str) -> &'static str {
+    pub(crate) fn any(&self, r: &mut Rng, list: &str) -> &'static str {
         r.pick(&self.lists[list])
     }
 
-    fn noun(&self, r: &mut Rng) -> String {
+    pub(crate) fn noun(&self, r: &mut Rng) -> String {
         if r.chance(0.12) { pseudo(r) } else { self.any(r, "NOUNS").into() }
     }
 
-    fn name(&self, r: &mut Rng) -> String {
+    pub(crate) fn name(&self, r: &mut Rng) -> String {
         if r.chance(0.15) { capital(&pseudo(r)) } else { self.any(r, "NAMES").into() }
     }
 
@@ -249,7 +251,7 @@ impl Maker {
         s + r.pick(&["", "", " Player", " Studio", " Manager", " Pro", " Editor"])
     }
 
-    fn words(&self, r: &mut Rng, low: u64, high: u64) -> String {
+    pub(crate) fn words(&self, r: &mut Rng, low: u64, high: u64) -> String {
         let n = r.range(low, high);
         let word = |r: &mut Rng| {
             if r.chance(0.05) {
@@ -339,7 +341,7 @@ impl Maker {
     fn sentence(&self, r: &mut Rng) -> String {
         match r.unit() {
             x if x < 0.3 => return self.message(r),
-            x if x < 0.62 => {
+            x if x < 0.68 => {
                 let s = self.natural(r);
                 return if r.chance(0.3) { capital(&s) } else { s };
             }
@@ -402,7 +404,15 @@ impl Maker {
             }
             c
         };
-        let part = |r: &mut Rng| match r.below(10) {
+        let part = |r: &mut Rng| match r.below(12) {
+            10 | 11 => {
+                // What somebody will do or did is no command, whatever it sounds like.
+                let who = *r.pick(&["I'll", "i will", "we'll", "he'll", "she will", "you should", "i had to", "we need to", "they want to", "i can", "please", "don't", "I forgot to", "let's", "remember to", "i'm going to"]);
+                let does = *r.pick(&["save", "close", "open", "print", "send", "copy", "delete", "click", "share", "move", "check", "search", "turn off", "turn on", "play", "scroll through", "download", "read", "find", "write"]);
+                let end = *r.pick(&["later", "tomorrow", "for you", "before lunch", "tonight", "when I get home", "first", "myself", "", "after class", "if that's ok", "again"]);
+                let what = if r.chance(0.7) { format!("{} {}", r.pick(&["the", "my", "a", "your", "that"]), self.noun(r)) } else { r.pick(&["it", "them", "everything", "everyone", "this"]).to_string() };
+                format!("{who} {does} {what} {end}").trim().to_string()
+            }
             0..=4 => clause(r),
             5 | 6 => self.any(r, "ASKS2").to_string(),
             7 => format!("{} {} the {}", r.pick(&["I", "we", "they", "she", "he"]), r.pick(&["lost", "found", "left", "saw", "broke", "fixed", "sold", "cleaned", "forgot", "parked", "painted"]), self.noun(r)),
@@ -418,7 +428,7 @@ impl Maker {
             s += r.pick(&[", ", ", ", ", ", " ", ": "]);
         }
         s += part(r).trim();
-        for _ in 0..r.weighted(&[0.3, 0.5, 0.2]) {
+        for _ in 0..r.weighted(&[0.24, 0.46, 0.22, 0.08]) {
             s += self.any(r, "LINKERS");
             s += part(r).trim();
         }
@@ -1255,13 +1265,32 @@ impl Maker {
     }
 
     pub fn example(&self, r: &mut Rng) -> Example {
-        let controls = if r.chance(0.4) { self.screen(r) } else { Vec::new() };
+        // Esger always has a screen, so most examples have one too.
+        let mut controls = if r.chance(0.68) { self.screen(r) } else { Vec::new() };
+        if !controls.is_empty() && r.chance(0.38) {
+            for _ in 0..5 {
+                if let Some(e) = self.from_screen(r, controls.clone()) {
+                    return e;
+                }
+            }
+        }
         let on_screen = (!controls.is_empty()).then_some(&controls[..]);
         let mut example = self.request(r, on_screen);
         if example.said.iter().any(|s| s.target.is_some()) {
             example.controls = controls;
+        } else if !controls.is_empty() && r.chance(0.92) {
+            // Something that has nothing to do with the screen
+            self.decoys(r, &example, &mut controls);
+            example.controls = controls;
         }
         example
+    }
+
+    /// Something to do after something else, that has nothing to do with the screen.
+    pub(crate) fn more(&self, r: &mut Rng) -> (String, Vec<Said>, &'static str) {
+        let keys = ["SCROLL_DOWN", "CLOSE_WINDOW", "SCREENSHOT", "OPEN app", "GOOGLE query", "BACK", "TYPE text", "MAXIMIZE", "NEW_TAB", "ENTER", "WAIT time"];
+        let family = self.family(r.pick(&keys));
+        self.phrase(r, family, Some(false), None)
     }
 
     fn request(&self, r: &mut Rng, controls: Option<&[Control]>) -> Example {
@@ -1305,7 +1334,7 @@ impl Maker {
         };
         let many = [1, 2, 3, 4][r.weighted(&[0.66, 0.24, 0.08, 0.02])];
         if many == 1 {
-            let mut f = if controls.is_some() && r.chance(0.8) { aimed(r) } else { &self.families[r.weighted(&weights(true))] };
+            let mut f = if controls.is_some() && r.chance(0.38) { aimed(r) } else { &self.families[r.weighted(&weights(true))] };
             if f.key.starts_with("NAME") {
                 f = self.family("UNSUPPORTED"); // on its own, a bare name could mean anything
             }
@@ -1342,7 +1371,7 @@ impl Maker {
         self.finish(r, text, said, last, context, true)
     }
 
-    fn finish(&self, r: &mut Rng, mut text: String, said: Vec<Said>, last: &str, context: &'static str, noisy: bool) -> Example {
+    pub(crate) fn finish(&self, r: &mut Rng, mut text: String, said: Vec<Said>, last: &str, context: &'static str, noisy: bool) -> Example {
         let mut moved = Vec::new();
         let mut before = "";
         if noisy && r.chance(0.22) {
@@ -1371,7 +1400,7 @@ impl Maker {
     }
 }
 
-fn shift(from: Vec<Said>, by: usize, to: &mut Vec<Said>) {
+pub(crate) fn shift(from: Vec<Said>, by: usize, to: &mut Vec<Said>) {
     to.extend(from.into_iter().map(|mut s| {
         s.spans.iter_mut().for_each(|p| *p = (p.0 + by, p.1 + by));
         s

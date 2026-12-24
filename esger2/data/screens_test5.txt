@@ -1,0 +1,130 @@
+# Held-out screens for Esger-2.4, written before its training data was and never used to tune it. Most requests only make sense from the screen.
+@ music player
+Active window: "Discover Weekly" (Spotify.exe)
+Controls:
+1 link "Home" 60,60
+2 link "Your Library" 60,100
+3 edit "What do you want to listen to?" 500,30
+4 button "Play" 300,250
+5 button "Enable shuffle" 380,250
+6 button "Save to Your Library" 440,250
+7 listitem "Blue Lagoon" 500,340
+8 listitem "Paper Boats" 500,380
+9 button "Lyrics" 1100,820
+10 button "Queue" 1150,820
+11 button "Connect to a device" 1200,820
+? shuffle it	CLICK	5
+? show me the lyrics	CLICK	9
+? go to my library	CLICK	2
+? play paper boats	DOUBLE	8
+? add this to my library	CLICK	6
+? what's in the queue	CLICK	10
+? open notepad	OPEN	none
+? turn the volume up	VOLUME_UP	none
+@ bank
+Active window: "NetBanking - Accounts" (msedge.exe)
+Controls:
+1 link "Accounts" 100,120
+2 link "Transfer money" 100,160
+3 link "Bill payments" 100,200
+4 link "Statements" 100,240
+5 text "Available balance" 500,200
+6 text "₹52,310.75" 700,200
+7 button "Download statement" 500,300
+8 button "Block card" 700,300
+9 button "Log out" 1300,40
+10 checkbox "Email alerts" [off] 500,400
+? send money	CLICK	2
+? pay my bills	CLICK	3
+? how much money do i have	READ	5
+? block my card	CLICK	8
+? log me out	CLICK	9
+? get the statement	CLICK	7
+? turn on alerts by email	TURN_ON	10
+? take me to statements	CLICK	4
+? how much is a train ticket to delhi	GOOGLE	none
+@ chat
+Active window: "WhatsApp" (WhatsApp.exe)
+Controls:
+1 edit "Search or start a new chat" 200,60
+2 listitem "Riya" 200,130
+3 listitem "Football Group" 200,190
+4 listitem "Papa" 200,250
+5 button "Video call" 1200,40
+6 button "Voice call" 1250,40
+7 button "Attach" 480,820
+8 edit "Type a message" 800,820
+9 button "Send" 1350,820
+10 button "Status" 30,130
+11 button "Archived" 30,190
+? open papa's chat	CLICK	4
+? start a video call	CLICK	5
+? call him	CLICK	6
+? attach a file	CLICK	7
+? go to the football group	CLICK	3
+? send it	CLICK	9
+? show my archived chats	CLICK	11
+? open calculator	OPEN	none
+@ photo editor
+Active window: "beach.png - Photo Studio" (photostudio.exe)
+Controls:
+1 button "Crop" 60,60
+2 button "Rotate left" 110,60
+3 button "Rotate right" 160,60
+4 button "Remove background" 230,60
+5 slider "Brightness" 1200,200 = "0"
+6 slider "Contrast" 1200,240 = "0"
+7 button "Export" 1300,60
+8 button "Before and after" 700,820
+9 menuitem "Filters" 300,20
+10 button "Auto enhance" 1200,120
+? crop this picture	CLICK	1
+? rotate it to the right	CLICK	3
+? get rid of the background	CLICK	4
+? export the image	CLICK	7
+? enhance this photo automatically	CLICK	10
+? let me see the filters	CLICK	9
+? where can i change the contrast	SHOW	6
+? undo	UNDO	none
+@ calendar
+Active window: "Calendar - December 2026" (olk.exe)
+Controls:
+1 button "New event" 90,60
+2 button "Today" 200,60
+3 button "Go to previous month" 260,60
+4 button "Go to next month" 290,60
+5 radio "Day" 900,60
+6 radio "Week" 950,60
+7 radio "Month" [selected] 1000,60
+8 listitem "Dentist, 10:00 AM" 500,300
+9 listitem "Team lunch, 1:00 PM" 700,300
+10 button "Share calendar" 1200,60
+? make a new event	CLICK	1
+? go to next month	CLICK	4
+? switch to week view	CLICK	6
+? when is my dentist appointment	READ	8
+? share my calendar	CLICK	10
+? show today	CLICK	2
+? what's the time	TIME	none
+@ parcel shop
+Active window: "Order #8841 - Kartly" (chrome.exe)
+Controls:
+1 link "Track package" 300,300
+2 link "Return or replace items" 300,340
+3 link "Write a product review" 300,380
+4 link "Get invoice" 300,420
+5 text "Arriving Friday" 300,220
+6 button "Buy it again" 700,300
+7 button "Cancel order" 700,340
+8 link "Your orders" 900,40
+9 link "Customer service" 1000,40
+? where is my package	CLICK	1
+? i want to return this	CLICK	2
+? cancel my order	CLICK	7
+? order it again	CLICK	6
+? when will it arrive	READ	5
+? talk to customer service	CLICK	9
+? leave a review	CLICK	3
+? go back	BACK	none
+? search amazon for bike lights	SEARCH_ON	none
+? close this tab	CLOSE_TAB	none

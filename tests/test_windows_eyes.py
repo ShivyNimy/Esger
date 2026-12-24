@@ -92,6 +92,15 @@ async def test_it_uses_a_window_that_only_shows_a_picture(desk, painted, tmp_pat
     assert log.read_text().split("\n")[:3] == ["Options", "Sound", "Back"], said
 
 
+async def test_it_types_in_a_window_that_only_shows_a_picture(desk, painted, tmp_path):
+    log = tmp_path / "typed.txt"
+    log.touch()
+    painted("form", log)
+    said = await run(desk, "type Asha Verma in the your name box")
+    desk.grab().image.save(ART / "form.png")
+    assert log.read_text("utf-8") == "Asha Verma" and said.startswith("Typed it in"), (log.read_text("utf-8"), said)
+
+
 def test_how_well_it_reads(desk, painted, tmp_path):
     lines = [f"{FONTS[i % len(FONTS)]}|{COLOURS[i % len(COLOURS)]}|{words}" for i, words in enumerate(WORDS)]
     file = tmp_path / "lines.txt"

@@ -77,13 +77,13 @@ pub const ASKS: &[(&str, &str, &str)] = &[
     ("GOOGLE", "What should I search for?", "search"),
     ("NAME", "What should I call the file?", "name"),
 ];
-const NOTE: &str = "# esger-2.3 next: ";
+const NOTE: &str = "# esger-2.4 next: ";
 /// What to look further down for, if the script fails because it isn't on the screen.
-const SEEK: &str = "# esger-2.3 seek: ";
+const SEEK: &str = "# esger-2.4 seek: ";
 const HELP: &str = "Ask me things like: open notepad and write hello, save it as notes; search YouTube for lofi; volume up; \
     click the second Delete; open Wi-Fi settings; what is 15% of 2400; keep clicking next until you see finish; what's on my screen.";
-const WHO: &str = "I'm Esger-2.3, a small model made for Esger. I run on this PC, offline, and handle simple commands.";
-pub const CANT: &str = "Sorry, I can't do that one. I'm Esger-2.3, a small model for simple commands, like “open notepad and \
+const WHO: &str = "I'm Esger-2.4, a small model made for Esger. I run on this PC, offline, and handle simple commands.";
+pub const CANT: &str = "Sorry, I can't do that one. I'm Esger-2.4, a small model for simple commands, like “open notepad and \
     write hello”. For bigger jobs, choose another model in Settings.";
 pub const UNSURE: &str =
     "I'm not sure what you meant. Try saying it more simply, like “open chrome” or “search for train tickets”.";
@@ -94,6 +94,8 @@ const PATIENCE: usize = 4;
 const MOST_CLICKS: usize = 40;
 /// How often to wait for something, 25 seconds each time.
 const MOST_WAITS: usize = 12;
+/// The numbers of text that was read off the picture start here, as in esger/executor.py.
+const FIRST_READ: u32 = 1_000_000;
 const LONGEST_READ: usize = 700;
 
 /// A string the script parser reads back exactly.
@@ -490,10 +492,21 @@ impl Writer<'_> {
         self.line(if count > 1 { format!("press {keys} x{count}") } else { format!("press {keys}") });
     }
 
+    /// The words on or in a box, in a window that only shows a picture and so has no boxes that Windows knows of.
+    fn painted_box(&self, what: &str) -> Option<u32> {
+        let real = |c: &Control| matches!(c.role.as_str(), "edit" | "combobox" | "spinner" | "document");
+        let read = |c: &&Control| c.id >= FIRST_READ;
+        (self.same_screen && !self.screen.controls.iter().any(real)).then(|| self.screen.called(what, None))?.filter(read).map(|c| c.id)
+    }
+
     /// The control as the script names it: by number when the model found it, else by what the user called it.
     fn target(&self, c: &Command) -> String {
         match c.control {
             Some(id) if self.same_screen => id.to_string(),
+            // "Leave the meeting" says what to do, not what it is called.
+            Some(id) if self.screen.find(id).is_some_and(|o| !o.name.is_empty() && !has_name(&normal(&o.name), &normal(&c.args[0]))) => {
+                quoted(self.screen.find(id).unwrap().name.trim())
+            }
             _ => quoted(c.args[0].trim()),
         }
     }
@@ -789,7 +802,13 @@ impl Writer<'_> {
             self.note(SEEK, &[&[again], rest].concat());
         }
         let arg = c.args.first().map_or("", |a| a.trim()).to_string();
-        let shown = brief(&arg);
+        let mut shown = brief(&arg);
+        if let Some(o) = c.control.and_then(|id| self.screen.find(id)).filter(|_| ["CLICK", "DOUBLE", "RIGHT", "SHOW"].contains(&intent)) {
+            // Say what it is really called when that is something else.
+            if !o.name.trim().is_empty() && !has_name(&normal(&o.name), &normal(&arg)) {
+                shown = brief(o.name.trim());
+            }
+        }
         if arg.is_empty() && intent != "NAME" && ASKS.iter().any(|a| a.0 == intent) {
             return self.ask(intent);
         }
@@ -898,6 +917,17 @@ impl Writer<'_> {
                     self.opened("notepad", false);
                     self.done.push("wrote your note in Notepad".into());
                 }
+                "FILL" if self.painted_box(&arg).is_some() => {
+                    // Nothing to fill in directly: click there, type, and look whether it shows up.
+                    let (id, value) = (self.painted_box(&arg).unwrap(), c.args.get(1).map_or("", |v| v));
+                    self.line(format!("click {id}"));
+                    self.line("wait 0.2");
+                    self.line(format!("type {}", quoted(value)));
+                    self.line("wait 0.3");
+                    self.look_then(Command::new("TYPED", &[value, &arg]), rest);
+                }
+                "TYPED" if self.screen.shows(arg.trim()) => self.done.push(format!("typed it in {}", brief(&c.args[1]))),
+                "TYPED" => self.stop(&format!("I clicked “{}” and typed that, but I can't see it on the screen. Please check it.", brief(&c.args[1]))),
                 "FILL" => {
                     let value = c.args.get(1).map_or("", |v| v);
                     self.line(format!("fill {target} {}", quoted(value)));
@@ -1528,6 +1558,26 @@ mod tests {
         assert!(search("Chrome").starts_with("open \"Chrome\"\nopen \"https://www.google.com/search?q=old+coins\"\n"));
         assert!(search("zomato").starts_with("open \"https://www.google.com/search?q=site%3Azomato.com+old+coins\"\n"));
         assert!(search("olx").starts_with("open \"https://www.google.com/search?q=old+coins+olx\"\n"));
+    }
+
+    #[test]
+    fn it_types_where_only_a_picture_is_shown() {
+        let s = screen("1000001 custom \"Your name\" 5,50\n1000002 custom \"Start\" 90,52");
+        let first = fresh(&[Command::new("FILL", &["name", "Asha"])], &s);
+        assert!(first.starts_with("click 1000001\nwait 0.2\ntype \"Asha\"\n") && first.ends_with("\nlook\n"), "{first}");
+        assert_eq!(go_on(&first, &screen("1000003 custom \"Asha\" 5,50"), ""), "done Typed it in name.\n");
+        assert!(go_on(&first, &s, "").starts_with("done I clicked “name” and typed that, but I can't see it"));
+        // A window with real boxes is left to them.
+        let s = screen("1000001 custom \"Your name\" 5,50\n2 edit \"Search\" 90,52");
+        assert!(!fresh(&[Command::new("FILL", &["name", "Asha"])], &s).contains("type "));
+    }
+
+    #[test]
+    fn it_says_what_it_really_clicked() {
+        let s = screen("1 button \"Leave\" 5,50\n2 button \"Save as\" 90,52");
+        let click = |id, said: &str| fresh(&[Command { control: Some(id), ..Command::new("CLICK", &[said]) }], &s);
+        assert_eq!(click(1, "leave the meeting"), "click 1\ndone Clicked Leave.\n");
+        assert_eq!(click(2, "save"), "click 2\ndone Clicked save.\n");
     }
 
     #[test]

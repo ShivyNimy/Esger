@@ -466,7 +466,7 @@ impl Eyes {
     }
 
     pub fn built_in() -> Eyes {
-        Eyes::new(Reader::from_bytes(include_bytes!("../esger-2.3-eyes.bin")).expect("the built-in eyes are damaged"))
+        Eyes::new(Reader::from_bytes(include_bytes!("../esger-2.4-eyes.bin")).expect("the built-in eyes are damaged"))
     }
 
     pub fn read(&self, p: &Picture) -> Vec<Line> {

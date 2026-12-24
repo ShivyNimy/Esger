@@ -268,6 +268,15 @@ widened! {
 }
 
 widened! {
+    /// The two halves of a pair of words' numbers, each multiplied and added up.
+    pub fn halves(a: &[i8], b: &[i8]) -> [i32; 2] {
+        let sum = |a: &[i8], b: &[i8]| a.iter().zip(b).map(|(a, b)| (*a as i16 * *b as i16) as i32).sum::<i32>();
+        let half = a.len() / 2;
+        [sum(&a[..half], &b[..half]), sum(&a[half..], &b[half..])]
+    }
+}
+
+widened! {
     pub fn dot(a: &[f32], b: &[f32]) -> f32 {
         let mut lanes = [0f32; 16];
         let (mut x, mut y) = (a.chunks_exact(16), b.chunks_exact(16));

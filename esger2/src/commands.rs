@@ -109,6 +109,10 @@ impl Vocab {
         *self.ids.get(word).unwrap_or_else(|| panic!("no command called {word}"))
     }
 
+    pub fn fewest(&self, id: usize) -> usize {
+        self.fewest[id]
+    }
+
     pub fn is_intent(&self, id: usize) -> bool {
         (FIRST_INTENT..FIRST_INTENT + self.intents).contains(&id)
     }

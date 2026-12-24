@@ -5,13 +5,13 @@ use esger2::eyes::{Eyes, Picture, Reader};
 use esger2::json::{text, Json};
 use esger2::net::Model;
 use esger2::screen::Screen;
-use esger2::{evaluate, eyes_train, kernel, train};
+use esger2::{evaluate, eyes_train, kernel, meaning, meaning_train, train};
 use std::io::{BufRead, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 const USAGE: &str = "\
-Esger-2.3, a small desktop-control model
+Esger-2.4, a small desktop-control model
 
   esger2 ask \"open notepad and write hello\" [--screen file]   what it understood, and the script it would run
   esger2 serve                                                one JSON request per line in, one JSON reply per line out
@@ -20,8 +20,11 @@ Esger-2.3, a small desktop-control model
   esger2 eval [--test] [-v]                                   score it on the dev requests, or on the held-out ones
   esger2 bench                                                how long a request takes
   esger2 data [count]                                         some made-up training examples
-  esger2 train [--steps n] [--batch n] [--rate x] [--seed n] [--threads n] [--out file]
+  esger2 train [--steps n] [--batch n] [--rate x] [--seed n] [--threads n] [--from file] [--out file]
   esger2 eyes-train --fonts folder [--steps n] [--out file]   teach the eyes to read, from the fonts in there
+  esger2 words-train --wordnet folder --moby file [--out file]  which words go together, from two dictionaries
+  esger2 near word                                            the words nearest to one
+  esger2 licences                                             of what was used to make it
 
 --weights file uses other weights than the ones built in.";
 
@@ -165,8 +168,9 @@ fn run(args: &[String]) -> Result<(), String> {
                 rate: number(args, "--rate", 1.5e-3)?,
                 seed: number(args, "--seed", 7)?,
                 threads: number(args, "--threads", cores)?.max(1),
+                from: option(args, "--from").map(std::fs::read).transpose().map_err(io)?,
             };
-            let out = option(args, "--out").map_or_else(|| root().join("esger2/esger-2.3.bin"), PathBuf::from);
+            let out = option(args, "--out").map_or_else(|| root().join("esger2/esger-2.4.bin"), PathBuf::from);
             train::train(&o, &out, &root()).map_err(io)?;
         }
         Some("look") => look().map_err(io)?,
@@ -193,6 +197,17 @@ fn run(args: &[String]) -> Result<(), String> {
             out.extend(p.px);
             std::fs::write(option(args, "--out").unwrap_or("sheet.pgm"), out).map_err(io)?;
         }
+        Some("words-train") => {
+            let need = |name: &str| option(&args, name).map(PathBuf::from).ok_or(format!("{name} is needed"));
+            let made = meaning_train::make(&need("--wordnet")?, &need("--moby")?).map_err(|e| e.to_string())?;
+            let out = option(&args, "--out").unwrap_or("esger2/esger-2.4-words.bin");
+            std::fs::write(out, made).map_err(|e| format!("{out}: {e}"))?;
+        }
+        Some("near") => {
+            let word = args.get(1).ok_or("which word?")?;
+            println!("{}", meaning::Words::built_in().neighbours(word, 20_000, 16).join(", "));
+        }
+        Some("licences") => println!("{}", meaning::LICENCE),
         Some("eyes-train") => {
             let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
             let o = eyes_train::Options {
@@ -202,7 +217,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 threads: number(args, "--threads", cores)?.max(1),
             };
             let start = option(args, "--weights").map(|p| Reader::from_bytes(&std::fs::read(p).map_err(io)?)).transpose()?;
-            let out = option(args, "--out").map_or_else(|| root().join("esger2/esger-2.3-eyes.bin"), PathBuf::from);
+            let out = option(args, "--out").map_or_else(|| root().join("esger2/esger-2.4-eyes.bin"), PathBuf::from);
             eyes_train::train(&o, Path::new(option(args, "--fonts").ok_or("--fonts folder?")?), &out, start).map_err(io)?;
         }
         _ => println!("{USAGE}"),

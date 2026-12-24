@@ -1,0 +1,41 @@
+# Held-out requests for Esger-2.4 without a screen, written before its training data was and never used to tune it.
+open notepad and write remember the milk, eggs and bread	OPEN|notepad ; TYPE|remember the milk, eggs and bread
+type hi Neha, are we still on for tonight?	TYPE|hi Neha, are we still on for tonight?
+write sorry i'm late, the bus broke down and i had to walk	TYPE|sorry i'm late, the bus broke down and i had to walk
+type the meeting moved to 4, please tell everyone, thanks	TYPE|the meeting moved to 4, please tell everyone, thanks
+open word and type dear sir, i would like to apply for the job	OPEN|word ; TYPE|dear sir, i would like to apply for the job
+note that the wifi password is on the fridge, under the magnet	NOTE|the wifi password is on the fridge, under the magnet
+type i'll save the file and close the window later	TYPE|i'll save the file and close the window later
+copy this, open a new tab and paste it	COPY ; NEW_TAB ; PASTE
+select everything, copy it and open notepad	SELECT_ALL ; COPY ; OPEN|notepad
+cut that and paste it in notepad	CUT ; OPEN|notepad ; PASTE
+open paint then maximize it	OPEN|paint ; MAXIMIZE
+save this and close the window	SAVE ; CLOSE_WINDOW
+bluetooth band karo	TURN_OFF|bluetooth
+wifi chalu karo	TURN_ON|wifi
+search flipkart for a red kurta	SEARCH_ON|flipkart|a red kurta
+find a second hand guitar on ebay	SEARCH_ON|ebay|a second hand guitar
+look up noise cancelling headphones on amazon	SEARCH_ON|amazon|noise cancelling headphones
+play old kishore kumar songs on youtube	YOUTUBE|old kishore kumar songs
+how do i get a passport	GOOGLE|how do i get a passport
+who painted the mona lisa	GOOGLE|who painted the mona lisa
+what is the tallest mountain in africa	GOOGLE|what is the tallest mountain in africa
+how far is pune from mumbai	GOOGLE|how far is pune from mumbai
+set the volume to 35 percent	VOLUME_TO|35
+remind me in 20 minutes	TIMER|20 minutes
+write a poem about the sea	UNSUPPORTED
+summarise this article for me	UNSUPPORTED
+order me a pizza	UNSUPPORTED
+make this photo black and white	UNSUPPORTED
+what is 18% of 2450	CALC|18% of 2450
+press ctrl shift n	KEYS|ctrl shift n
+scroll down three times	SCROLL_DOWN|x3
+go back twice	BACK|x2
+open youtube and full screen it	OPEN|youtube ; FULLSCREEN
+close chrome and open spotify	CLOSE|chrome ; OPEN|spotify
+put this window on the left and open edge	SNAP_LEFT ; OPEN|edge
+make a folder called Trip Photos	NEW_FOLDER|Trip Photos
+new tab, then go to github.com	NEW_TAB ; OPEN|github.com
+minimize everything	SHOW_DESKTOP
+take a screenshot	SCREENSHOT
+thanks a lot, that's all	THANKS

@@ -15,7 +15,7 @@ pub struct Score {
 }
 
 /// The files with hand-written tests, and whether they come with screens. Only the dev ones may be tuned on.
-pub const TESTS: [(&str, bool); 12] = [
+pub const TESTS: [(&str, bool); 16] = [
     ("training/dev.tsv", false),
     ("training/test.tsv", false),
     ("esger2/data/screens_dev.txt", true),
@@ -28,6 +28,10 @@ pub const TESTS: [(&str, bool); 12] = [
     ("esger2/data/pc_dev.tsv", false),
     ("esger2/data/pc_test.tsv", false),
     ("esger2/data/screens_test4.txt", true),
+    ("esger2/data/screens_test5.txt", true),
+    ("esger2/data/hard_test2.tsv", false),
+    ("esger2/data/screens_dev2.txt", true),
+    ("esger2/data/screens_dev3.txt", true),
 ];
 
 /// A request without capitals and punctuation.

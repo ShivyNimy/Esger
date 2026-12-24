@@ -322,3 +322,15 @@ async def test_it_clicks_a_button_that_was_said_without_click(ask):
     desk = Pages([button("Share screen"), button("Mute microphone"), button("Leave"), button("Record")])
     await ask(desk, "mute my microphone")
     assert desk.clicked() == ["Mute microphone"]
+
+
+async def test_it_knows_from_the_screen_what_is_meant(ask):
+    desk = Pages([button("Share screen"), button("Mute"), button("Leave"), button("Record")])
+    kind, said = await ask(desk, "leave the meeting")
+    assert desk.clicked() == ["Leave"] and said == "Clicked Leave."
+
+
+async def test_it_asks_before_a_risky_guess(ask):
+    desk = Pages([button("Pay bills"), button("Leave"), button("Block card"), button("Cancel order")])
+    kind, said = await ask(desk, "i lost my card")
+    assert desk.clicked() in ([], ["Block card"]), said  # never the order

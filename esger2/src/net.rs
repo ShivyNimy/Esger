@@ -6,7 +6,7 @@
 
 use crate::commands::{AIMED, BOS, Command, EOS, FILLED, GROUPED, MAX_OUTPUT, SPAN, vocab};
 use crate::kernel::{axpy, dot, hard_swish, matmul, norm_row, softmax, view, View};
-use crate::screen::{compare_all, see, Screen, PAIR, ROLE_ROWS, STATIC};
+use crate::screen::{compare_all, mention, see, Screen, MENTION, PAIR, ROLE_ROWS, STATIC};
 use crate::text::{encode, Encoded, BUCKETS, MAX_TOKENS, SHAPES, SPECIALS};
 use std::collections::HashMap;
 
@@ -91,6 +91,10 @@ pub struct Layout {
     pub score: Table,
     pub score_fc: Linear,
     pub score_out: Linear,
+    /// For seeing the screen while working out what is meant. These come last, so that older weights still fit in front.
+    pub mention_in: Linear,
+    pub glance: Table,
+    pub mention_out: Linear,
     pub total: usize,
     pub tables: Vec<(Table, Init)>,
 }
@@ -162,6 +166,9 @@ impl Layout {
             score: t(1, D, Init::One),
             score_fc: linear(t, D, D),
             score_out: linear(t, D, 1),
+            mention_in: linear(t, MENTION, D),
+            glance: t(1, D, Init::One),
+            mention_out: linear(t, MENTION, D),
             total: 0,
             tables: Vec::new(),
         };
@@ -378,10 +385,22 @@ impl Model {
 
     /// The model that ships inside this program.
     pub fn built_in() -> Model {
-        Model::from_bytes(include_bytes!("../esger-2.3.bin")).expect("the built-in weights are damaged")
+        Model::from_bytes(include_bytes!("../esger-2.4.bin")).expect("the built-in weights are damaged")
     }
 
     pub fn from_bytes(data: &[u8]) -> Result<Model, String> {
+        Model::grown(data, &[])
+    }
+
+    /// The words that some weights know.
+    pub fn words_of(data: &[u8]) -> Result<Vec<String>, String> {
+        let size = data.get(8..12).ok_or("the file is cut short")?;
+        let head = data.get(12..12 + u32::from_le_bytes(size.try_into().unwrap()) as usize).ok_or("the file is cut short")?;
+        Ok(std::str::from_utf8(head).map_err(|e| e.to_string())?.lines().skip(1).map(String::from).collect())
+    }
+
+    /// Reads weights that may lack the last tables, which are then taken from the end of `rest_from`.
+    pub fn grown(data: &[u8], rest_from: &[f32]) -> Result<Model, String> {
         let rest = data.strip_prefix(MAGIC).ok_or("not an Esger-2 model")?;
         let (size, rest) = rest.split_at_checked(4).ok_or("the file is cut short")?;
         let size = u32::from_le_bytes(size.try_into().unwrap()) as usize;
@@ -392,10 +411,14 @@ impl Model {
             return Err("this model was trained for a different list of commands; train it again".into());
         }
         let words: Vec<String> = words.lines().map(String::from).collect();
-        if rest.len() != 2 * Layout::new(SPECIALS + words.len()).total {
+        let total = Layout::new(SPECIALS + words.len()).total;
+        let mut w: Vec<f32> = rest.chunks_exact(2).map(|b| from_half(u16::from_le_bytes([b[0], b[1]]))).collect();
+        if w.len() < total && rest_from.len() == total {
+            w.extend(&rest_from[w.len()..]);
+        }
+        if w.len() != total || rest.len() % 2 != 0 {
             return Err("this model has a different shape; train it again".into());
         }
-        let w = rest.chunks_exact(2).map(|b| from_half(u16::from_le_bytes([b[0], b[1]]))).collect();
         Ok(Model::new(words, w))
     }
 
@@ -430,7 +453,10 @@ impl Model {
         x
     }
 
-    pub fn decoder(&self, read: &[f32]) -> Decoder<'_> {
+    /// The decoder sees the request, and what is on the screen if there is one.
+    pub fn decoder(&self, read: &[f32], look: Option<&Look>) -> Decoder<'_> {
+        let together = look.map(|l| [read, &l.glance].concat());
+        let read = together.as_deref().unwrap_or(read);
         let mut scratch = Scratch::default();
         let cross = self.layout.decoders.iter().map(|b| {
             let a = b.cross.as_ref().unwrap();
@@ -457,6 +483,8 @@ impl Model {
                 row[i] += q[i] + c[i] * (1.0 + times[i]);
             }
         }
+        linear(w, l.mention_out, &seen.mentions, &mut q);
+        axpy(1.0, &q, &mut x);
         let mut h = Vec::new();
         norm(w, l.score, &x, &mut h);
         linear(w, l.score_fc, &h, &mut x);
@@ -465,7 +493,7 @@ impl Model {
         x
     }
 
-    pub fn see(&self, screen: &Screen) -> Look {
+    pub fn see(&self, screen: &Screen, request: &str) -> Look {
         let (l, w) = (&self.layout, &self.w);
         let seen = see(&screen.controls);
         let (mut x, mut h) = (Vec::new(), Vec::new());
@@ -478,7 +506,12 @@ impl Model {
         norm(w, l.control, &x, &mut h);
         linear(w, l.control_fc, &h, &mut x);
         hard_swish(&x, &mut h);
-        Look { seen, controls: h }
+        let mentions = mention(&seen, &screen.controls, request);
+        linear(w, l.mention_in, &mentions, &mut x);
+        axpy(1.0, &h, &mut x);
+        let mut glance = Vec::new();
+        norm(w, l.glance, &x, &mut glance);
+        Look { seen, controls: h, mentions, glance }
     }
 
     /// The commands a request means, and the controls on the screen that they are about.
@@ -491,8 +524,8 @@ impl Model {
             return Understood { commands: Vec::new(), sure: 0.0 };
         }
         let read = self.read(&e);
-        let mut decoder = self.decoder(&read);
-        let mut look: Option<Look> = None;
+        let look = (!screen.controls.is_empty()).then(|| self.see(screen, request));
+        let mut decoder = self.decoder(&read, look.as_ref());
         let mut said = l.said.row(w, BOS).to_vec();
         let (mut commands, mut sure): (Vec<Command>, f32) = (Vec::new(), 1.0);
         let (mut last, mut spans, mut counted) = (None, 0, false);
@@ -520,7 +553,7 @@ impl Model {
                 let command: &mut Command = commands.last_mut().unwrap();
                 let (intent, grouped) = (command.intent.as_str(), GROUPED.contains(&command.intent.as_str()));
                 if spans == 0 && !screen.controls.is_empty() && (grouped || AIMED.contains(&intent)) {
-                    let look = look.get_or_insert_with(|| self.see(screen));
+                    let look = look.as_ref().unwrap();
                     let fill = FILLED.contains(&command.intent.as_str());
                     let (pairs, fits) = compare_all(&look.seen, &screen.controls, request, from, to, fill);
                     command.fits = fits.iter().map(|i| screen.controls[*i].id).collect();
@@ -549,6 +582,8 @@ impl Model {
 pub struct Look {
     seen: crate::screen::Seen,
     controls: Vec<f32>,
+    mentions: Vec<f32>,
+    glance: Vec<f32>,
 }
 
 #[cfg(test)]

@@ -4,7 +4,7 @@ use crate::actions::{self, Before, ASKS};
 use crate::commands::{Command, AIMED};
 use crate::json::Json;
 use crate::net::{Model, Understood};
-use crate::screen::Screen;
+use crate::screen::{self, Screen};
 
 /// Below this, saying so is better than guessing.
 pub const SURE: f32 = 0.45;
@@ -68,8 +68,30 @@ pub fn reply(model: &Model, turn: &Turn) -> String {
                 (c.control, c.fits) = (n.control, n.fits.clone());
             }
         }
+        if let Some(question) = p.commands.first().and_then(|c| guessed(&p.asked, c, &screen)) {
+            return question;
+        }
     }
     actions::write(&p.commands, &screen, Before { done: p.done, asked: &p.asked, about: &p.about, news: &turn.news, looked: &p.looked })
+}
+
+/// Buttons that are bad to press by mistake.
+const RISKY: [&str; 34] = [
+    "delete", "remove", "erase", "wipe", "reset", "format", "uninstall", "discard", "empty", "clear", "cancel", "end", "terminate",
+    "pay", "buy", "purchase", "order", "checkout", "subscribe", "unsubscribe", "donate", "transfer", "withdraw", "book",
+    "send", "submit", "post", "publish", "block", "report", "deactivate", "revoke", "sell", "confirm",
+];
+
+/// A button like that which nothing in the request names, so that it is only a guess: "i lost my card" for Cancel order.
+fn guessed(text: &str, c: &Command, screen: &Screen) -> Option<String> {
+    let control = screen.find(c.control?).filter(|_| ["CLICK", "DOUBLE"].contains(&c.intent.as_str()))?;
+    let name = screen::normal(&control.name);
+    let risky = name.split(|c: char| !c.is_alphanumeric()).any(|w| RISKY.contains(&w));
+    let m = screen::mention(&screen::see(std::slice::from_ref(control)), std::slice::from_ref(control), text);
+    let m = &m[screen::MENTION..];
+    // No word in common, no usual other name, and not close in meaning either
+    let guess = risky && m[1] == 0.0 && m[3] == 0.0 && m[4] == 0.0 && m[screen::NEAR] < 0.6;
+    guess.then(|| format!("done Did you mean the “{}” button? If so, say: click {}\n", control.name.trim(), name))
 }
 
 /// "Click it": something that an earlier request named.
@@ -129,11 +151,19 @@ fn request(model: &Model, turn: &Turn, screen: &Screen) -> String {
             c.intent = intent.to_string();
         }
     }
+    if screen.app == "explorer.exe" && screen::has_name(&screen::normal(text), "open") {
+        // One click only selects a file there.
+        let file = |c: &Command| c.intent == "CLICK" && c.control.and_then(|id| screen.find(id)).is_some_and(|c| c.role == "listitem");
+        understood.commands.iter_mut().filter(|c| file(c)).for_each(|c| c.intent = "DOUBLE".into());
+    }
     if understood.commands.is_empty() || understood.commands.iter().any(|c| c.intent == "UNSUPPORTED") {
         return format!("done {}\n", actions::CANT);
     }
     if understood.sure < SURE {
         return format!("done {}\n", actions::UNSURE);
+    }
+    if let Some(question) = understood.commands.iter().find_map(|c| guessed(text, c, screen)) {
+        return question;
     }
     let mut done = Vec::new();
     if about.is_some_and(|a| a.0 == "NAME") && understood.commands[0].intent == "NAME" {
@@ -143,4 +173,31 @@ fn request(model: &Model, turn: &Turn, screen: &Screen) -> String {
         done = p.done;
     }
     actions::write(&understood.commands, screen, Before { done, asked: text, about: context, ..Default::default() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn say(asked: &str, controls: &str) -> String {
+        let screen = format!("Active window: \"Page\" (msedge.exe)\nControls:\n{controls}");
+        reply(&Model::built_in(), &Turn { asked: asked.into(), screen, ..Default::default() })
+    }
+
+    #[test]
+    fn it_presses_what_is_meant_by_what_is_there() {
+        let call = "1 button \"Leave\" 9,90\n2 button \"Share screen\" 9,30\n3 button \"Mute\" 9,60";
+        assert_eq!(say("leave the meeting", call), "click 1\ndone Clicked Leave.\n");
+        assert_eq!(say("show everyone my screen", call), "click 2\ndone Clicked Share screen.\n");
+        assert!(say("open notepad", call).starts_with("open \"notepad\""));
+    }
+
+    #[test]
+    fn it_asks_before_a_risky_guess() {
+        let screen = Screen::read("1 button \"Cancel order\" 9,90\n2 link \"Block card\" 9,30");
+        let click = |id| Command { control: Some(id), ..Command::new("CLICK", &["x"]) };
+        assert!(guessed("i lost my wallet", &click(1), &screen).unwrap().contains("click cancel order"));
+        assert_eq!(guessed("cancel it", &click(1), &screen), None);
+        assert_eq!(guessed("block my card", &click(2), &screen), None);
+    }
 }

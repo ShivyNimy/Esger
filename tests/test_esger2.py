@@ -1,4 +1,4 @@
-"""Esger-2.3, the Rust model, through the provider the app uses. Its own tests are in esger2/ (cargo test)."""
+"""Esger-2.4, the Rust model, through the provider the app uses. Its own tests are in esger2/ (cargo test)."""
 
 import sys
 from pathlib import Path

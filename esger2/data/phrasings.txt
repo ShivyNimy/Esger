@@ -273,7 +273,7 @@ search {thing} photos
 i want to see pictures of {thing}
 {thing} ki photo dikhao
 {thing} ki pictures dikhao
-[TYPE text] 5
+[TYPE text] 10
 type {text}
 write {text}
 type in {text}
@@ -302,7 +302,7 @@ type something
 write something
 i want to type
 kuch likho
-[OPEN app ; TYPE text] 2
+[OPEN app ; TYPE text] 4
 type {text} in {app}
 write {text} in {app}
 write {text} on {app}
@@ -322,7 +322,7 @@ open {app} and write {text} then close it
 open {app}, write {text}, and close it
 open {app}, type {text}, close the window
 write {text} in {app} then close it
-[NOTE text] 1.5
+[NOTE text] 2.5
 write a note saying {text}
 write a note: {text}
 take a note {text}
@@ -766,6 +766,9 @@ find the word {query} on this page
 search {query} in this document
 is page pe {query} dhundo
 [COPY] 1
+copy this
+copy that
+copy it
 copy
 copy this
 copy that
@@ -777,6 +780,9 @@ copy what i selected
 copy karo
 isko copy karo
 [PASTE] 1
+paste it
+paste that
+paste it here
 paste
 paste it
 paste here
@@ -788,6 +794,8 @@ paste what i copied
 paste karo
 yaha paste karo
 [CUT] 1
+cut this
+cut that
 cut
 cut this
 cut it
@@ -1969,6 +1977,12 @@ iska matlab samjhao
 {name} ko call karo
 computer band karo
 [TURN_ON control] 2.6
+{control} chalu karo
+{control} chalu karo
+{control} shuru karo
+{control} on kardo
+{control} chala do
+{control} on kar
 turn on {control}
 turn on {control}
 turn on {control}
@@ -2013,6 +2027,13 @@ use {control}
 {control} lagao
 start {control}
 [TURN_OFF control] 2.6
+{control} band karo
+{control} band karo
+{control} band kar do
+{control} bandh karo
+{control} off kardo
+{control} off karo
+{control} band kardo
 turn off {control}
 turn off {control}
 turn off {control}
@@ -2059,6 +2080,10 @@ no more {control}
 {control} hatao
 kill the {control}
 [VOLUME_TO level] 1.3
+set the volume to {level} percent
+volume {level} percent
+turn it to {level} percent
+make the volume {level}%
 set the volume to {level}
 set volume to {level}
 volume to {level}
@@ -2116,6 +2141,14 @@ show me {query} on {shop}
 {shop} me {query} search karo
 {query} on {shop}
 [TIMER time] 1.2
+remind me in {time}
+tell me in {time}
+ping me in {time}
+let me know in {time}
+tell me when {time} is up
+wake me in {time}
+alert me after {time}
+{time} baad batana
 set a timer for {time}
 set a timer for {time}
 set a {time} timer

@@ -1,5 +1,6 @@
 //! What is on the screen: Esger's list of controls, and how well each one fits what the user called it.
 
+use crate::meaning::Words;
 use crate::text::{ngrams, tokenize};
 use std::collections::HashSet;
 use std::sync::OnceLock;
@@ -44,6 +45,10 @@ const ROLE_WORDS: &[(&str, &[&str])] = &[
 const LINKS: &[&str] = &["from", "about", "called", "named", "saying", "says", "with", "labelled", "titled"];
 pub const STATIC: usize = 11;
 pub const PAIR: usize = 26;
+/// What is known about a control and the whole request, before any words in it were pointed at.
+pub const MENTION: usize = 20;
+/// Which of those says how near the words are in meaning.
+pub const NEAR: usize = 18;
 
 pub fn roles_for(word: &str) -> &'static [&'static str] {
     let known = |word: &str| ROLE_WORDS.iter().find(|(w, _)| *w == word).map(|(_, r)| *r);
@@ -239,6 +244,95 @@ pub struct Seen {
     order: Vec<usize>,
 }
 
+/// Words that say nothing about which control is meant.
+const SMALL: [&str; 44] = [
+    "the", "a", "an", "my", "this", "that", "it", "its", "to", "of", "in", "on", "for", "me", "i", "you", "your", "is", "are",
+    "and", "or", "please", "can", "could", "want", "do", "with", "at", "be", "these", "them", "so", "now", "just", "s", "m", "ll",
+    "here", "there", "karo", "ko", "we", "us", "some",
+];
+
+/// The words that count, without their endings, so that "sharing" goes with "share".
+fn stems(s: &str) -> Vec<String> {
+    let words = || s.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty());
+    let mut out: Vec<String> = words().filter(|w| !SMALL.contains(w)).map(stem).collect();
+    if out.is_empty() {
+        out = words().map(stem).collect();
+    }
+    out
+}
+
+fn stem(w: &str) -> String {
+    let cut = ["ing", "ed", "es", "s", "e"].iter().find_map(|e| w.strip_suffix(e).filter(|w| w.chars().count() >= 3));
+    cut.unwrap_or(w).to_string()
+}
+
+/// How each control goes with the request as a whole, so that what is on the screen can help say what is meant:
+/// "leave the meeting" is a click when there is a button called Leave.
+pub fn mention(seen: &Seen, controls: &[Control], request: &str) -> Vec<f32> {
+    let mut out = vec![0.0; seen.n * MENTION];
+    let request = normal(request);
+    let (said, grams) = (stems(&request), trigrams(&request));
+    let near: Vec<&Concept> = concepts().iter().filter(|(_, c)| c.iter().any(|c| has_name(&request, c))).collect();
+    let others: Vec<String> = near.iter().flat_map(|(names, _)| names.iter().map(|n| normal(n))).collect();
+    let asked: HashSet<&str> = request.split(' ').flat_map(roles_for).copied().collect();
+    let mut shared = vec![0; controls.len()];
+    for (i, (name, g, _)) in seen.names.iter().enumerate().filter(|(_, (name, ..))| !name.is_empty()) {
+        let words = stems(name);
+        if words.is_empty() {
+            continue; // only signs
+        }
+        shared[i] = words.iter().filter(|w| said.contains(w)).count();
+        let part = shared[i] as f32;
+        let same = means(name, &others);
+        let f = &mut out[(i + 1) * MENTION..][..MENTION];
+        f[0] = (shared[i] == words.len()) as u8 as f32;
+        f[1] = part / words.len() as f32;
+        f[2] = (part / said.len().max(1) as f32).min(1.0);
+        f[3] = (same == 2) as u8 as f32;
+        f[4] = (same == 1) as u8 as f32;
+        f[7] = (said.first() == words.first()) as u8 as f32;
+        f[8] = said.last().is_some_and(|w| words.contains(w)) as u8 as f32;
+        f[9] = 2.0 * overlap(&grams, g) as f32 / (grams.len() + g.len()) as f32;
+        f[10] = asked.contains(controls[i].role.as_str()) as u8 as f32;
+        f[11] = !["text", "header", "document", "group", "pane"].contains(&controls[i].role.as_str()) as u8 as f32;
+    }
+    let most = shared.iter().copied().max().unwrap_or(0);
+    if most > 0 {
+        let single = shared.iter().filter(|n| **n == most).count() == 1;
+        for (i, _) in shared.iter().enumerate().filter(|(_, n)| **n == most) {
+            out[(i + 1) * MENTION + 5] = 1.0;
+            out[(i + 1) * MENTION + 6] = single as u8 as f32;
+        }
+    }
+    // What the words mean: "revoke my order" for Cancel order.
+    let table = Words::built_in();
+    let words = table.find(&request);
+    let mut near = vec![0f32; controls.len()];
+    for (i, (name, ..)) in seen.names.iter().enumerate().filter(|(_, (name, ..))| !name.is_empty()) {
+        let f = &mut out[(i + 1) * MENTION..][..MENTION];
+        let mut names = table.find(name);
+        names.truncate(12);
+        f[12..16].copy_from_slice(&table.fit(&words, &names));
+        near[i] = f[12..16].iter().sum::<f32>() / 4.0;
+        f[NEAR] = near[i];
+    }
+    for (pressed, k) in [(false, 16), (true, 19)] {
+        let of = |i: usize| if pressed && out[(i + 1) * MENTION + 11] == 0.0 { 0.0 } else { near[i] };
+        let Some(best) = (0..near.len()).max_by(|a, b| of(*a).total_cmp(&of(*b))).filter(|i| of(*i) > 0.0) else { continue };
+        let second = (0..near.len()).filter(|i| *i != best).map(of).fold(0.0, f32::max);
+        let lead = of(best) - second;
+        out[(best + 1) * MENTION + k] = 1.0;
+        if !pressed {
+            out[(best + 1) * MENTION + 17] = 2.0 * lead;
+        }
+    }
+    // Row 0, "none of them", knows how good the best one is.
+    for k in (0..MENTION).filter(|k| *k != 11) {
+        out[k] = (1..seen.n).map(|i| out[i * MENTION + k]).fold(0.0, f32::max);
+    }
+    out
+}
+
 pub fn see(controls: &[Control]) -> Seen {
     let n = controls.len() + 1;
     let mut s = Seen { n, ..Default::default() };
@@ -432,6 +526,16 @@ mod tests {
         assert_eq!(s.controls[1].value, "a \"b\" c");
         assert!(s.save_window());
         assert!(Screen::read("Active window: none (the desktop)").title.is_empty());
+    }
+
+    #[test]
+    fn a_button_is_known_from_the_whole_request() {
+        let s = Screen::read("1 button \"Leave\" 9,90\n2 button \"Share screen\" 9,30\n3 text \"Asha is here\" 9,60");
+        let of = |request: &str, i: usize, k: usize| mention(&see(&s.controls), &s.controls, request)[i * MENTION + k];
+        assert_eq!([of("leave the meeting", 1, 0), of("leave the meeting", 2, 0), of("leave the meeting", 0, 0)], [1.0, 0.0, 1.0]);
+        assert_eq!([of("i am sharing my screen", 2, 0), of("i am sharing my screen", 2, 6)], [1.0, 1.0]);
+        assert_eq!(of("hang up", 1, 3), 1.0);
+        assert_eq!(of("open notepad", 0, 5), 0.0);
     }
 
     #[test]

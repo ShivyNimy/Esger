@@ -1,0 +1,183 @@
+# What people say when what they mean is on the screen, without saying what it is called there.
+# [kind of app], then: names of the control = ways to ask for it => what it means when that isn't on the screen (UNSUPPORTED if not given).
+# (a/b/) stands for any one of those. READ and SHOW in front: it is to be read out or pointed at. A name with " -> " has its value next to it.
+# The controls in screens_test5.txt are left out on purpose, so that it tests what was learned and not what was listed.
+[call]
+Mute|Mute mic|Mute microphone|Unmute|Turn off microphone = mute (me/myself/my mic/my microphone/the mic) | stop my mic | (nobody/they) should (not /never )hear me | i don't want them to hear me | turn my mic off | let me talk | unmute (me/myself/my mic) | mic (band/off) karo
+Turn camera off|Camera|Stop video|Turn off camera|Start video = (stop/hide/cut) my (video/camera) | turn my (camera/video) off | i don't want to be seen | don't show my face | show my face | (start/turn on) my (video/camera) | camera (band/off) karo
+Share screen|Present now|Share your screen|Present|Share content = (share/present/show them/show everyone) my (screen/desktop/window) | start (presenting/sharing/screen sharing) | let (them/everyone) see my screen | i want to (present/share my screen/share something) | screen share karo
+Raise hand|Raise your hand|Lower hand = (raise/lift/lower) my hand | put (my/a) hand (up/down) | i (have/want to ask) a question here | i want to (speak/say something) | haath uthao
+Leave|Leave call|Leave meeting|Hang up|End call|End meeting = (leave/quit/exit/get out of) (the/this) (call/meeting/room/session) | hang up( the phone/ now/) | end (the/this) (call/meeting) | get me out of (here/this call/this meeting) | i('m done/ want to leave/ have to go) | drop off the call | call kaat do | meeting chhod do
+Participants|People|Show participants = who('s/ else is) (here/in the call/in this meeting) | show (the/) (people/participants) | see who joined | how many people joined
+Join|Join now|Ask to join|Join meeting = join (the/this/my) (call/meeting/class) | get me in(to the meeting/) | let me in | i want to join | join karo
+Reactions|React|Send a reaction = (send/give) a reaction | react( to that/ to this/) | clap (for them/)
+Record|Start recording|Record meeting = (record/start recording) (this/the) (call/meeting) | i want to record this
+Accept|Answer|Accept call = (pick up/answer/take) (the/this) (call/phone) | pick it up | phone uthao
+Decline|Reject|Reject call = (reject/decline/don't answer/ignore) (the/this) call | i can't talk now | call mat uthao
+Mute all|Mute everyone = mute (everyone/everybody/them all/all of them) | make them all quiet
+[chat]
+Emoji|Emojis|Choose an emoji|Insert emoji = add (a smiley/an emoji/a smiley face) | put (a smiley/an emoji) (in/here) => EMOJI
+New chat|New message|Start new chat|New conversation = (start/begin/open) a (new/fresh) (chat/conversation) | message someone (new/) | chat with someone new | naya chat shuru karo
+Reply|Reply all = (reply/respond/write back)( to this/ to that/ to him/ to her/ to them/) | answer (this/that) (message/mail) | jawab do
+Forward|Forward message = forward (this/it/that)( message/ to someone/) | send this on( to someone/)
+Pin|Pin chat|Pin to top|Pin message = (pin/stick) (this/it)( chat/ message/ to the top/) | keep this (chat/message/) at the top
+Block|Block contact|Block user = block (him/her/them/this person/this number/this user) | stop (him/her/them) from (texting/messaging) me
+Report|Report spam|Mark as spam|Report message = report (him/her/this/this message/this person) | (mark/flag) (it/this) as spam | this is spam
+New group|Create group|Create a group = (make/start/create) a (new /)group | put these people in a group
+Unread|Show unread|Unread messages = (show/see) (what i haven't read/unread messages/only the unread ones) | what did i miss
+Mark as read|Mark all as read = (mark/set) (this/it/everything/them all) as read | clear (the/my) unread( messages/)
+Add contact|New contact|Add friend|Add people = add a (new /)(contact/friend/person) | add someone | save this number
+Seen|Last seen|Online|Active now = READ is (he/she) (online/there/active) | when was (he/she) last (online/here/seen) => GOOGLE
+[mail]
+Compose|New mail|New message|Write = (write/start/compose/make) (a/an) (new /)(mail/email/letter) | i want to (write/send) (a/an) (mail/email) | naya mail likho
+Inbox|Inbox (4)|Inbox (12) = (go/get me/take me) to (my/the) (inbox/emails/mails) | (open/show) my (inbox/mails/emails) | check my (mail/email/emails/inbox) | mail check karo
+Drafts|Draft = (open/show/see) (my/the) (drafts/unfinished mails/unsent mails) | the mails i (didn't send/never sent)
+Sent|Sent Items|Sent mail = (open/show/see) (what i sent/my sent mails/mails i sent/the sent ones)
+Spam|Junk|Junk Email = check (the/my) (spam/junk)( folder/) | (show/see) my (spam/junk) | is it in the (spam/junk)
+Archive|Archive this message = archive (this/it/that)( mail/ email/ message/) | put (this/it) away
+Snooze|Snooze message = snooze (this/it)( mail/ until later/) | (bring this back/remind me of this) later
+Schedule send|Send later = send (this/it) (later/tomorrow/in the morning) | schedule (this/the) (mail/email/message)
+Unsubscribe|Unsubscribe from this list = stop (these/getting these) (mails/emails/messages) | i don't want these (mails/emails)( any more/) | get me off this list
+Bin|Trash|Deleted Items = (open/show/see) (the/my) (bin/trash/deleted mails) | (see/show) what i deleted
+Insert file|Attachment|Add attachment = (put/add) (a file/a document/an attachment)( in/ here/ to this mail/) | file lagao
+[shop]
+Cart|Basket|Shopping cart|View cart|Cart (3)|Bag|My bag|View bag = (open/show/see/check/view/go to) (my/the) (cart/basket/bag/trolley) | what('s/ is) in my (cart/basket/bag) | what am i buying | cart (kholo/dikhao)
+Checkout|Proceed to checkout|Place order|Buy now|Proceed to buy|Proceed to pay = (check out/pay for (it/this/these)) | i'm (ready to pay/done shopping) | (buy/get) (this/it/this one)( now/) | i('ll take/ want to buy) (it/this/this one) | pay now | yeh khareedna hai | khareed lo
+Add to cart|Add to basket|Add to bag = (put/add/drop) (this/it/one) (in/to/into) (my/the) (cart/basket/bag/trolley) | cart me daalo
+Wishlist|Add to wishlist|Save for later|Add to favourites = (save/keep) (this/it) for later | (add/put) (this/it) (to/on) my (wishlist/list/favourites) | i might buy this later
+Apply coupon|Add coupon|Promo code|Have a coupon? = (use/add/enter) a (coupon/promo code/discount code/voucher) | i have a (coupon/voucher/discount code)
+Filter|Filters|Refine = (filter/narrow down) (these/the results/the list/this) | (show/set) (some/the) filters | only show some of them
+Sort|Sort by|Sort: Featured = (sort/order/arrange) (these/them/the results/the list/this) | change the order( of these/)
+Size guide|Size chart|Find your size = (what size am i/which size do i need/which size should i take) | (see/check/show) the sizes => GOOGLE
+Empty cart|Clear cart|Remove all items = (empty/clear) my (cart/basket/bag) | take everything out of (my/the) (cart/basket)
+Change address|Deliver to|Change delivery address|Edit address = (send/deliver) it (somewhere else/to another address) | change where it goes | change (my/the) (delivery /)address
+Total|Order total|Grand total|Total amount|To pay|Amount due -> money = READ how much (is it/is this/is that/do i pay/do i have to pay/do i owe/will it cost)( in all/ in total/) | what('s/ is) (the total/it going to cost/my total) | kitna hua | kitne paise dene hain => GOOGLE
+Delivery fee|Shipping|Delivery charge -> money = READ (how much is/what's) (the delivery/shipping/delivery) | is (delivery/shipping) free => GOOGLE
+In stock|Out of stock|Only 2 left|Sold out|Currently unavailable = READ (is it/is this/do they have it) (in stock/available/still available) | are there any left | can i still (get/buy) (it/one) => GOOGLE
+4.3 out of 5 stars|4.6 stars|Rating: 4.1|4 out of 5 = READ (is it/is this) any good | how (good/well rated) is (it/this) | what('s/ is) (its/the) rating | do people like it => GOOGLE
+[account]
+Sign in|Log in|Login = (log/sign) me in | (let me/get me) (in/into my account) | i want to (log/sign) in | i (have/already have) an account | login karo
+Sign up|Create account|Register|Create an account|Join now = (make/open/create/get) me an account | i('m new here/ don't have an account) | (sign/register) me up( here/) | register me | naya account banao
+Forgot password?|Reset password|Forgot your password? = i (forgot/don't remember/can't remember/lost) my password | reset my password | i can't (log/get/sign) in | password bhool gaya
+Change password|Update password = (change/update) my password | i want a (new/different/better) password
+Edit profile|Edit your profile = (change/edit/update) my (profile/details/name/picture) | fix my (name/details)
+Delete account|Close account|Deactivate account = (delete/close/remove) my account( here/ for good/) | i don't want this account( any more/)
+Switch account|Use another account|Change account = (use/switch to) (another/a different/my other) account | this isn't my account
+Resend code|Send code again|Resend OTP = (send/get) (me /)(the code/the otp/another code) again | i (didn't get/never got) (the/a) (code/otp) | otp dobara bhejo
+Continue with Google|Sign in with Google = (use/log in with/sign in with) (my /)google( account/)
+Verify|Verify email|Confirm email = (confirm/verify) my (email/address/account/number)
+Upgrade|Upgrade plan|Go premium|Get Pro = (get/buy/i want) (the pro version/premium/the paid plan) | upgrade me
+Cancel subscription|Cancel plan|Cancel membership = (stop/cancel/end) (my/the) (subscription/plan/membership) | i don't want to pay (for this/)any more | stop charging me
+Invite|Invite people|Invite friends|Invite member = invite (someone/people/a friend/my friends/my team) | get (someone/a friend) in here
+[media]
+Subtitles|Captions|Subtitles/closed captions (c)|CC = (show/i want/put) (the /)(subtitles/captions)( on/) | i can't (understand/hear) what they('re/ are) saying | let me read what they say
+Skip Ad|Skip ads|Skip = (skip/get rid of/close) (this/the) ad | (stop/end) the (ad/advert) | ad hatao
+Skip intro|Skip recap = skip the (intro/beginning/recap/song at the start)
+Next episode|Next video|Play next = (play/start/go to/show) the next (episode/video/one) | what comes after this | agla episode chalao => NEXT_TRACK
+Playback speed|Speed|Settings: speed = (make it/play it/go) (faster/slower) | (speed/slow) (it/this/the video) (up/down)
+Quality|Video quality = (make/get) (the picture/the video) (clearer/sharper) | the (video/picture) is blurry
+Full screen|Full screen (f)|Enter full screen = (make/watch) (it/this/the video) (bigger/big/in full) | fill the screen => FULLSCREEN
+Like|I like this|Thumbs up = i (like/love) (this/it)( one/ song/ video/) | give (it/this) a (like/thumbs up)
+Dislike|I dislike this|Thumbs down = i (don't like/hate) (this/it)( one/ song/ video/) | give (it/this) a thumbs down
+Subscribe|Follow = (subscribe to/follow) (him/her/them/this channel/this page) | i want to (follow/see more from) (him/her/them)
+Repeat|Loop|Enable repeat = (repeat/loop) (this/it)( song/ one/) | play (this/it) (over and over/on repeat/on loop)
+Add to playlist|Save to playlist = (put/add/save) (this/it)( song/) (in/to/on) (a/my) playlist
+Create playlist|New playlist = (make/start/create) a (new /)playlist
+Comments|Show comments|Comments (24) = (see/read/show) what (people/others) (say/think/wrote) | (show/read/see) the comments
+Transcript|Show transcript = (see/read/show) (the words/what was said/everything they said)
+Rewind 10 seconds|Skip back 10 seconds|Rewind = (go back/rewind) (a bit/a little/a few seconds/ten seconds) | what did (he/she/they) (just /)say
+Now playing|Playing: Night Drive|Now playing: Monsoon = READ what('s/ is) (this song/playing/the name of this song) | which song is (this/playing) | kaunsa gaana hai => GOOGLE
+[files]
+Upload|Upload file|Upload files|Choose file|Browse = (upload/add/put up) (a file/my file/a document/something)( here/) | pick a file( from my pc/) | file upload karo
+Download all|Download|Download file|Download PDF = (download/get) (this/it/a copy)( for me/ to my pc/) | (save/keep) a copy( of this/) on my (pc/computer/laptop) | download karo
+Extract all|Extract|Unzip = (unzip/extract/unpack) (this/it/these/everything)( here/)
+New folder|Create folder = make a (new/fresh) folder( here/)
+Share|Share file|Share link|Get link|Copy link = (share/send) (this/it)( with someone/ to someone/) | (get/give) me (a/the) link( to this/)
+Empty Recycle Bin|Empty trash|Empty bin = (empty/clear) the (bin/trash/recycle bin) | delete everything in (here/the bin)
+Restore|Restore all items|Recover = (get/bring) (it/them/this/these) back | (restore/recover/undelete) (it/them/this/these)
+Properties|Details|File info = how big is (it/this/this file) | (see/show) (the/more) details | when was this made
+Date modified|Sort by date = (put/show) the (newest/latest/oldest)( ones/ files/) first | sort (by date/by newest/them by date)
+View|Layout|Change your view = (make/show) (them/these/the icons) (bigger/smaller/as a list) | change how (this/it) looks
+[settings]
+Add device|Add Bluetooth or other device|Pair new device|Connect device = (pair/connect/add) (a (new /)(device/speaker/headset/mouse/phone)/my (headphones/earbuds/phone/speaker)) | (hook up/set up) my (headphones/earbuds/speaker)
+Check for updates|Update now|Update = (check/look) for (updates/a new version) | is there (a new version/an update/anything new) | am i up to date | update (it/this)( now/) => SET_UPDATE
+Restart now|Restart|Restart to update = (restart/reboot) (it/now/my pc/the computer)( now/)
+Remove device|Forget|Disconnect = (disconnect/forget/remove/unpair) (it/this/this device/my phone)
+Text size|Make text bigger|Font size = (make/i want) (the /)(text/letters/writing/words) (bigger/smaller/larger) | i can't read this | this is too small => ZOOM_IN
+Change background|Browse photos|Choose your photo|Wallpaper = (change/pick/set) (my/the/a new) (wallpaper/background/desktop picture) | wallpaper badlo => SET_PERSONALIZE
+Reset|Reset to default|Restore defaults|Reset all = (put/set) (it/everything) back (to normal/how it was/to the start) | undo all my changes here | (reset/start over with) (it/this/everything)
+Add language|Add a language|Preferred languages = add (another/a new/a second) language | i want (hindi/another language) (here/too)
+Add printer|Add printer or scanner = (add/set up/connect) (a/my/the new) printer | printer jodo
+Uninstall|Remove app|Uninstall app = (uninstall/get rid of/remove) (this/it/this app/this program) | i don't (want/need) this (app/program)
+Storage: 120 GB free|41 GB free of 237 GB|Free space: 88 GB = READ how much (space/room/storage) (do i have/is left/have i got) | am i running out of (space/room) => SET_STORAGE
+Battery: 67%|Battery level 42%|82% remaining = READ how much (battery/charge) (do i have/is left/have i got) | (is it/am i) charged | battery kitni hai => SET_BATTERY
+Connected|Not connected|Connected, secured|No internet = READ (am i/are we/is it) (connected/online/offline) | is (it/the internet) working => SET_NETWORK
+[edit]
+Insert picture|Pictures|Insert image|Add image = (put/add/insert) (a/an/my) (picture/image/photo)( here/ in/) | photo lagao
+Insert table|Table|Add table = (put/add/make/insert) a table( here/ in/)
+Insert link|Link|Add link = (make/turn) this (into /)a link | (put/add) a link( here/ in/)
+Bullets|Bulleted list|Bullet list = (make/turn) (this/it/these) (into /)a (bullet /)list | (use/add) (bullets/bullet points)
+Highlight|Text Highlight Color|Highlight color = (mark/highlight) (this/it)( in yellow/ text/) | make (this/it) stand out
+Text color|Font Color|Font colour = (change/make) the (colour/color) of (this/the text) | make (this/it/the text) (red/blue/green)
+Align center|Center|Centre = (put/move) (this/it) in the middle | (center/centre) (this/it/the title)
+Track changes|Review changes = show (me /)what (i/they/people) (changed/edited)
+Spelling|Check spelling|Spelling & Grammar|Editor = (check/fix) my (spelling/grammar/mistakes) | did i (spell/write) (it/this/everything) right
+Word count|243 words|1,204 words = READ how many words( is this/ do i have/ have i written/ are there/) | how long is (this/it/my essay) => GOOGLE
+Eraser|Erase = (erase/rub out) (this/it/a bit/something) | i (made a mistake/want to erase something)
+Fill|Fill with color|Paint bucket = (fill/colour/color) (this/it)( in/ with colour/)
+Resize|Resize image|Image size = (make/change) (the picture/this picture/the image/it) (smaller/bigger/its size) | resize (this/it/the picture)
+Flip horizontally|Flip|Mirror = (flip/mirror) (this/it/the picture/the image) | turn (this/it) (around/the other way)
+Undo|Undo typing = go one step back in the drawing => UNDO
+Play from start|Start slide show|Slide Show|Present = (start/play/begin/run) (the/my) (slides/slideshow/slide show/presentation)
+New slide|Add slide|Add page|New page = (add/make/give me) (a/another) (new /)(slide/page) | one more (slide/page)
+Add row|Insert row|New row = (add/put in/give me) (a/another) (new /)row | one more row
+Sum|AutoSum|Σ AutoSum = (add/sum) (these/them/it)( all/) up | (get/give me) the (sum/total) of these
+Chart|Insert chart|Recommended Charts = (make/draw) a (chart/graph)( of this/ from this/ out of these/)
+Freeze panes|Freeze top row = keep the (top row/headings) in (view/place)( when i scroll/)
+[plan]
+Add task|New task|Add a task|Add to-do = (add/make/write down/put in) a (new /)(task/to-do)| i have (something/one more thing) to do | naya kaam jodo
+Complete|Mark as done|Mark complete|Mark as completed = (i('ve done/ did/ finished) (it/this/that)) | (tick/mark) (it/this) (off/as done) | (this/it) is (done/finished) | ho gaya yeh
+Edit event|Edit|Edit details = (change/edit) (this/it/the details/the time) | i got (this/it) wrong
+Due date|Set due date|Add date = (set/change/pick) (when it's due/a deadline/the deadline)
+Assign|Assign to|Assignee = (give/assign) (this/it) to (someone/someone else/my colleague)
+Yes|Attending|Going|Accept invitation = i('ll be there/'m coming/ will come/'m going)
+No|Not going|Decline invitation = i (can't make it/won't be there/'m not coming/can't come)
+Due tomorrow|Due Friday|Due 12 January|Deadline: Monday = READ when is (it/this) due | (what's/when is) the deadline | how (long/much time) do i have( left/) => GOOGLE
+[travel]
+Directions|Get directions|Start navigation|Start = (how do i get/take me/show me the way) there | (give/get) me (directions/the way) | rasta dikhao
+Search flights|Find flights|Show flights|Search buses|Find trains = (find/look for/show) (some/me some/the) (flights/buses/trains) | what (flights/trains/buses) are there
+Select seat|Choose seats|Pick a seat = (pick/choose/get) (me /)(a/my) seat | where do i want to sit | i want a (window/different) seat
+Web check-in|Check in|Online check-in = check me in | (do/i want to do) my check-in
+Boarding pass|View ticket|My ticket|Show ticket = (show/see/open/where is) my (ticket/boarding pass) | ticket dikhao
+Book|Book now|Reserve|Reserve now = (book/reserve) (it/this/this one/me in/a room here/a table here) | book kar do
+Cancel booking|Cancel trip|Cancel reservation = cancel my (booking/trip/ticket/reservation/room) | i('m not/ can't) (going/go) any more
+Call driver|Contact driver = (call/ring/phone) (the/my) driver | where is my driver
+Departs 14:20|Departure 6:45 AM|Leaves at 9:10 = READ when (does it leave/do we leave/does the train leave/does the flight leave/is my flight) | what time (does it leave/is departure) => GOOGLE
+Platform 4|Gate B12|Gate 7|Platform: 9 = READ (which/what) (platform/gate)( is it/ do i go to/ is my train/) | where do i (board/get on) => GOOGLE
+[food]
+Menu|View menu|Full menu = what (do they have/can i eat/can i order)( here/) | (show/see) what they (have/serve) | what's to eat
+Repeat order|Order again|Reorder = get me the same (again/as last time) | same (order/thing) as (last time/before)
+Add tip|Tip = (give/leave/add) (a/him a/her a/the driver a) tip
+Add note|Add instructions|Cooking instructions = (tell them/say) (something/how i want it/no onions) | (leave/write) them a note
+Arriving in 25 min|Delivery in 40 min|On the way = READ (when/how soon) will (my food/the food/dinner) (come/be here) | how long will (it/the food) take | where's my food => GOOGLE
+[web]
+Accept all|Accept cookies|Accept all cookies|Allow all|I agree = (get rid of/close) the cookie (thing/box/message/banner) | (yes to the/i'm fine with) cookies | (accept/allow) (them/it) all
+Reject all|Only necessary cookies|Decline cookies = (no/i don't want) cookies | (refuse/reject/say no to) (the /)cookies
+Allow|Allow access|Yes, allow = let (it/them)( do it/ in/) | (that's fine/i allow it/give it permission)
+Block|Don't allow|Deny = don't let (it/them)( do that/ in/) | (no way/say no to it)
+Close|No thanks|Not now|Dismiss|Maybe later = (get rid of/hide/close) this (popup/pop-up/box/message/thing) | (get this/take this) (out of my way/away) | hatao isko
+Read more|Show more|See more|Load more = (is there/show) (any /)more( of this/ results/ here/) | (see/show/read) (the rest/all of it) | aur dikhao
+Translate|Translate page|Translate this page = (translate/put) this( page/) (for me/in english/into english) | i can't read this language
+Live chat|Contact us|Get help|Help center|Support = i need (help/support)( here/ with this/) | (talk/chat/speak) (to/with) (someone/a person/a human) | how do i (contact/reach) (them/you)
+Refresh results|Try again|Retry = try (it /)(once more/one more time) | give it another (go/try) | phir se try karo
+Next|Next step|Continue = (go/move) on | (go to/show) the next (step/page/bit) | keep going | what's next | aage chalo
+Previous|Previous step = (go to/show) the (step/page) before | the one before this | piche wala page
+Submit|Finish|Submit form|Submit answers = (hand/send/turn) (it/this/my answers/the form) in | i'm (done/finished)( with this/ filling this in/)
+Start quiz|Begin|Get started|Start test = (let's (go/start/begin)) | i'm ready( to start/) | (start/begin) the (quiz/test)
+Something went wrong|Error: file not found|Couldn't connect|Payment failed|Invalid password = READ what (went wrong/happened/is the problem/'s the error) | why (did it fail/isn't it working/didn't it work) | kya hua => GOOGLE
+[game]
+New game|Restart|Play again|Start game = (start/play)( it/) (over/again/a new game/from the beginning) | (one more/another) (game/round)
+Continue|Resume game|Resume = (carry on with/go back to/continue) (my/the) (game/last game) | carry on where i (left off/stopped)
+Score: 1,240|High score: 8,800|Points: 310 = READ what('s/ is) my (score/best score) | how many points do i have | how am i doing => GOOGLE
+Hint|Get a hint|Show hint = (give/show) me a (hint/clue) | i'm stuck | help me (with this level/out here)
+Leaderboard|Rankings = who('s/ is) (winning/first/the best) | (show/see) the (rankings/top players)
