@@ -124,6 +124,33 @@ impl Screen {
         line.min_by(|a, b| a.x.total_cmp(&b.x))
     }
 
+    /// The one thing to press whose whole name was said, as in "mute my microphone" for "Mute microphone".
+    pub fn said(&self, request: &str) -> Option<&Control> {
+        const SMALL: [&str; 10] = ["the", "a", "an", "my", "this", "please", "now", "just", "your", "can"];
+        let words = |s: &str| -> Vec<String> {
+            let s: String = normal(s).chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
+            s.split_whitespace().filter(|w| !SMALL.contains(w)).map(String::from).collect()
+        };
+        let said = words(request);
+        if said.len() < 2 {
+            return None; // "save" and "copy" have better ways than a button
+        }
+        let quiet = |c: &&Control| matches!(c.role.as_str(), "text" | "header" | "edit" | "document" | "group" | "pane");
+        let mut fit = self.controls.iter().filter(|c| !quiet(c) && words(&c.name) == said);
+        fit.next().filter(|_| fit.next().is_none())
+    }
+
+    /// The one control that is called this, other than the one given.
+    pub fn called(&self, what: &str, other: Option<u32>) -> Option<&Control> {
+        let what = normal(what);
+        let what = ["the ", "my "].iter().find_map(|a| what.strip_prefix(a)).unwrap_or(&what);
+        let what = [" folder", " file", " box", " list"].iter().find_map(|a| what.strip_suffix(a)).unwrap_or(what);
+        let others = || self.controls.iter().filter(|c| Some(c.id) != other);
+        let whole: Vec<&Control> = others().filter(|c| normal(&c.name) == what).collect();
+        let part: Vec<&Control> = others().filter(|c| has_name(&normal(&c.name), what)).collect();
+        [whole, part].iter().find(|l| !l.is_empty()).filter(|l| l.len() == 1).map(|l| l[0])
+    }
+
     pub fn replace_window(&self) -> bool {
         self.title.to_lowercase().contains("confirm save as")
             || self.controls.iter().any(|c| c.name.contains("already exists"))

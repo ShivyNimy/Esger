@@ -230,6 +230,7 @@ class Agent:
         started = time.perf_counter()
         timing = Timing()
         self.face.state("looking")
+        self.executor.reader = getattr(self.brain, "eyes", None)
         view = await asyncio.to_thread(self.executor.observe, self.brain.sees)
         timing.look = time.perf_counter() - started
         with self._lock:

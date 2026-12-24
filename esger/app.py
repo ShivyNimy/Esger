@@ -144,6 +144,7 @@ class App(QObject):
         self.desktop = open_desktop(pointer=self.settings.pointer)
         self.face = QtFace()
         self.agent = Agent(self._brain(), Executor(self.desktop), self.face)
+        self.agent.executor.notify = lambda text: self.later.emit(lambda: self._ring(text))
         self.panel = Panel(self.settings.review_seconds)
         self.overlay = Overlay()
         self.speaker = Speaker()
@@ -323,6 +324,14 @@ class App(QObject):
         if not self.panel.isVisible():
             self.panel.appear(activate=False)
         self._say(text if kind != "heard" else "")
+
+    def _ring(self, text: str) -> None:
+        """A timer has run out."""
+        self.panel.add_line("done", text)
+        self.panel.appear(activate=False)
+        self.tray.showMessage("Esger", text, app_icon())
+        self.qt.beep()
+        self._say(text)
 
     def _ask(self, check: safety.Check, settle: Callable[[bool], None]) -> None:
         self.panel.ask(check, settle)

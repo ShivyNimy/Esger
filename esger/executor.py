@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import difflib
 import re
+import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 from PIL import ImageChops
 
@@ -22,6 +24,16 @@ _ROLE_KIN = [
     {"button", "menuitem", "link", "tab", "listitem", "image", "custom"},
     {"edit", "document", "combobox", "spinner"},
 ]
+
+
+class Reader(Protocol):
+    """Reads the text on a picture: each line, and where on the desktop it is."""
+
+    def read(self, frame: Frame) -> list[tuple[str, Rect]]: ...
+
+
+FIRST_READ = 1_000_000  # numbers for what was read off the picture start here, far above those of real controls
+_WINDOW_BUTTONS = {"minimize", "maximize", "restore", "close", "system", "system menu bar", "application"}
 
 
 @dataclass(slots=True)
@@ -125,6 +137,9 @@ class Executor:
         self._pool = ThreadPoolExecutor(2, thread_name_prefix="observe")
         self._last_line = ""
         self._before: Any = None
+        self.reader: Reader | None = None  # set for a model that can't look at pictures itself
+        self.notify: Callable[[str], Any] | None = None  # tells the user something later, for timers
+        self._read_ids: dict[tuple[str, Rect], int] = {}
 
     # -- looking -----------------------------------------------------------------------
 
@@ -133,12 +148,42 @@ class Executor:
         self._known.clear()
         self.pending = ""
         self._last_line = ""
+        self._read_ids.clear()
 
-    def _snapshot(self) -> Snapshot:
+    def _snapshot(self, read: bool = False) -> Snapshot:
+        """The controls of the active window. If it doesn't tell what is in it, or on request, also the text on it."""
         snapshot = self.desktop.snapshot()
+        if self.reader and snapshot.window and (read or self._mute(snapshot)):
+            snapshot.elements.extend(self._read(snapshot))
         for e in snapshot.elements:
             self._known[e.id] = e
         return snapshot
+
+    @staticmethod
+    def _mute(snapshot: Snapshot) -> bool:
+        """Whether this window keeps what is in it to itself: hardly a control with a name, apart from its frame's."""
+        title = _norm(snapshot.window.title) if snapshot.window else ""
+        named = {_norm(e.name) for e in snapshot.elements} - _WINDOW_BUTTONS - {"", title}
+        return snapshot.slow or len(named) < 4
+
+    def _read(self, snapshot: Snapshot) -> list[Element]:
+        window = snapshot.window
+        area = window.rect.intersect(self.desktop.grab(320).area)
+        if area.width < 20 or area.height < 20:
+            return []
+        frame = self.desktop.grab(max(area.width, area.height), area)
+        found = []
+        for text, rect in self.reader.read(frame):
+            wanted = _norm(text)
+            if self.desktop.is_own(self.desktop.window_at(*rect.center)):
+                continue
+            known = (e for e in snapshot.elements if e.rect.contains(*rect.center) and e.rect.height < 4 * rect.height)
+            if any(wanted in _norm(f"{e.name} {e.value}") for e in known):
+                continue
+            number = self._read_ids.setdefault((text, rect), FIRST_READ + len(self._read_ids))
+            # Not "text": safety.py doesn't take that for something that can be pressed, and this may well be a button.
+            found.append(Element(number, "custom", text, rect, hwnd=window.hwnd))
+        return found
 
     def observe(self, vision: bool = True) -> View:
         """Screenshot and controls, taken at the same moment."""
@@ -192,10 +237,14 @@ class Executor:
         last_look: Any = None
         last_motion = start
         matches: list[Element] = []
+        read_at = start + 0.5  # by then, a control that the app tells about would be there
         while True:
             cancel.check()
-            snapshot = self._snapshot()
+            read = time.monotonic() >= read_at
+            snapshot = self._snapshot(read)
             matches = find(snapshot, target)
+            if read:
+                read_at = time.monotonic() + 1.0
             if len(matches) == 1 and "disabled" not in matches[0].states:
                 return matches[0]
             if len(matches) > 1:
@@ -253,14 +302,17 @@ class Executor:
             element = self._wait_for(target, cancel, patience)
         return self._spot(element, cancel)
 
+    def _where(self, element: Element) -> Rect | None:
+        return element.rect if element.id >= FIRST_READ else self.desktop.locate(element)
+
     def _spot(self, element: Element, cancel: Cancel) -> Spot:
-        rect = self.desktop.locate(element)
+        rect = self._where(element)
         if rect is None:
             raise DesktopError(f'{element.role} "{element.name}" is no longer on screen.')
         if element.rect.intersect(rect).empty:  # it moved since we looked; make sure it has stopped
             for _ in range(10):
                 cancel.sleep(0.04)
-                again = self.desktop.locate(element)
+                again = self._where(element)
                 if again is None or again == rect:
                     break
                 rect = again
@@ -312,7 +364,7 @@ class Executor:
             self.desktop.move(spot.x, spot.y, cancel)
             if not spot.element:
                 return
-            rect = self.desktop.locate(spot.element)
+            rect = self._where(spot.element)
             if rect and rect.contains(spot.x, spot.y):
                 return
             moved = self._spot(spot.element, cancel)  # raises if it is gone
@@ -322,7 +374,7 @@ class Executor:
         spot = plan.spot
         assert spot
         self._aim(spot, cancel)
-        before = self.desktop.locate(spot.element) if spot.element else None
+        before = self._where(spot.element) if spot.element else None
         for n in range(plan.action.count):
             if n:
                 cancel.sleep(0.05)
@@ -332,7 +384,7 @@ class Executor:
         self.pending = ""
         # Apps report positions a few milliseconds late, so a page that shifts at the very moment of the
         # click can make it miss. Clicking again could do something twice, so leave that to the model.
-        after = self.desktop.locate(spot.element) if spot.element else None
+        after = self._where(spot.element) if spot.element else None
         if before and after and before != after and not after.contains(spot.x, spot.y):
             return "it moved during the click, so check that the click registered"
         return ""
@@ -503,8 +555,22 @@ class Executor:
         state = "is still there" if action.direction == "gone" else "did not appear"
         raise DesktopError(f'"{action.text}" {state} after 25 seconds.')
 
+    def _do_timer(self, plan: Plan, cancel: Cancel) -> None:
+        if self.notify is None:
+            raise DesktopError("there is nothing here to ring when the time is up.")
+        what = plan.action.text or f"{plan.action.seconds:g} seconds"
+        timer = threading.Timer(plan.action.seconds, self.notify, [f"Time's up: {what}."])
+        timer.daemon = True  # it shouldn't keep Esger from closing
+        timer.start()
+
     def _do_read(self, plan: Plan, cancel: Cancel) -> str:
-        text = self.desktop.read_text(plan.spot.element if plan.spot else None).strip()
+        element = plan.spot.element if plan.spot else None
+        if element and element.id >= FIRST_READ:
+            text = element.name
+        else:
+            text = self.desktop.read_text(element).strip()
+        if not text and self.reader and not element:
+            text = "\n".join(e.name for e in self._snapshot(read=True).elements if e.id >= FIRST_READ)
         if not text:
             raise DesktopError("there is no readable text there; use the screenshot, or zoom.")
         if len(text) > READ_LIMIT:

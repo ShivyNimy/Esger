@@ -15,7 +15,7 @@ pub struct Score {
 }
 
 /// The files with hand-written tests, and whether they come with screens. Only the dev ones may be tuned on.
-pub const TESTS: [(&str, bool); 9] = [
+pub const TESTS: [(&str, bool); 12] = [
     ("training/dev.tsv", false),
     ("training/test.tsv", false),
     ("esger2/data/screens_dev.txt", true),
@@ -25,6 +25,9 @@ pub const TESTS: [(&str, bool); 9] = [
     ("esger2/data/screens_test2.txt", true),
     ("esger2/data/hard_test.tsv", false),
     ("esger2/data/screens_test3.txt", true),
+    ("esger2/data/pc_dev.tsv", false),
+    ("esger2/data/pc_test.tsv", false),
+    ("esger2/data/screens_test4.txt", true),
 ];
 
 /// A request without capitals and punctuation.
@@ -49,7 +52,7 @@ fn normal(program: &str) -> String {
     let command = |c: &str| {
         let mut parts = c.split('|');
         let intent = parts.next().unwrap_or("");
-        let exact = ["TYPE", "FILL", "NOTE", "SAVE_AS", "NAME"].contains(&intent);
+        let exact = ["TYPE", "FILL", "NOTE", "SAVE_AS", "NAME", "EMAIL"].contains(&intent);
         let clean = parts.map(|p| {
             let p = p.trim().trim_end_matches(['.', '!', '?']).trim();
             if exact { p.to_string() } else { p.to_lowercase() }

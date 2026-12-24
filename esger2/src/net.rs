@@ -186,7 +186,7 @@ pub struct Understood {
     pub sure: f32,
 }
 
-fn to_half(x: f32) -> u16 {
+pub fn to_half(x: f32) -> u16 {
     let bits = x.to_bits();
     let sign = (bits >> 16 & 0x8000) as u16;
     let e = (bits >> 23 & 0xff) as i32 - 112;
@@ -206,7 +206,7 @@ fn to_half(x: f32) -> u16 {
     sign | rounded.min(0x7bff) as u16
 }
 
-fn from_half(h: u16) -> f32 {
+pub fn from_half(h: u16) -> f32 {
     let sign = (h as u32 & 0x8000) << 16;
     let (e, m) = (h as u32 >> 10 & 31, h as u32 & 1023);
     if e == 0 {
@@ -378,7 +378,7 @@ impl Model {
 
     /// The model that ships inside this program.
     pub fn built_in() -> Model {
-        Model::from_bytes(include_bytes!("../esger-2.2.bin")).expect("the built-in weights are damaged")
+        Model::from_bytes(include_bytes!("../esger-2.3.bin")).expect("the built-in weights are damaged")
     }
 
     pub fn from_bytes(data: &[u8]) -> Result<Model, String> {

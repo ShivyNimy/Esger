@@ -118,6 +118,12 @@ fn request(model: &Model, turn: &Turn, screen: &Screen) -> String {
             }
         }
     }
+    let aimless = !understood.commands.iter().any(|c| c.control.is_some()) && understood.commands.len() <= 1;
+    if let Some(c) = screen.said(text).filter(|_| about.is_none() && aimless) {
+        // They said what is on a button, without "click".
+        let click = Command { control: Some(c.id), ..Command::new("CLICK", &[c.name.trim()]) };
+        understood = Understood { commands: vec![click], sure: 1.0 };
+    }
     if let Some((intent @ ("DOUBLE" | "RIGHT"), ..)) = about {
         for c in understood.commands.iter_mut().filter(|c| c.intent == "CLICK") {
             c.intent = intent.to_string();

@@ -4,12 +4,15 @@ import asyncio
 import threading
 
 import pytest
+from PIL import Image, ImageDraw, ImageFont
 
 from esger.agent import Agent
 from esger.brains import esger2 as provider
 from esger.brains import make_brain
+from esger.desktop.base import Cancel, Frame, Rect
 from esger.executor import Executor
-from tests.fakes import FakeDesktop, FakeFace
+from esger.script import ScriptParser
+from tests.fakes import SCREEN, FakeDesktop, FakeFace
 
 pytestmark = pytest.mark.skipif(provider.program() is None, reason="needs cargo build --release in esger2/")
 
@@ -220,3 +223,102 @@ async def test_it_knows_what_it_means(ask):
     assert "Print" in (await ask(desk, "is there a print button"))[1]
     await ask(desk, "click it")
     assert desk.clicked() == ["Print"]
+
+
+# -- apps that show a picture and nothing else --------------------------------------------------
+
+
+class Painted(FakeDesktop):
+    """A window that tells nothing about its controls: only its picture shows what is there."""
+
+    def __init__(self, pages: dict[str, list[tuple[str, int, int]]], first: str) -> None:
+        super().__init__(lag=0.05)
+        self.pages, self.page, self.hits = pages, first, []
+
+    def _title(self) -> str:
+        return "Canvas"
+
+    def _elements(self):
+        return [self._el("Close", "button", 1560, 0, 40)]
+
+    def _place(self, name, x, y) -> Rect:
+        return Rect(x, y, x + 30 + 11 * len(name), y + 36)
+
+    def grab(self, max_side=1440, area=None) -> Frame:
+        area = area or SCREEN
+        image = Image.new("RGB", (SCREEN.width, SCREEN.height), "#f3f3f3")
+        pen = ImageDraw.Draw(image)
+        for name, x, y in self.pages[self.page]:
+            r = self._place(name, x, y)
+            pen.rounded_rectangle([r.left, r.top, r.right, r.bottom], 6, fill="#ffffff", outline="#c0c0c0")
+            pen.text(r.center, name, fill="#1b1b1b", anchor="mm", font=ImageFont.load_default(16))
+        image = image.crop((area.left, area.top, area.right, area.bottom))
+        scale = min(1.0, max_side / max(image.size))
+        return Frame(image.resize((round(image.width * scale), round(image.height * scale))), area)
+
+    def thumbnail(self):
+        return self.grab().image.convert("L").resize((400, 225))
+
+    def click(self, x, y, button, count, cancel) -> None:
+        name = next((n for n, *at in self.pages[self.page] if self._place(n, *at).contains(x, y)), "")
+        self.hits.append(name)
+        if name in self.pages:
+            self.page = name
+
+
+async def test_it_uses_an_app_that_only_shows_a_picture(ask):
+    pages = {
+        "home": [("Play", 200, 100), ("Options", 200, 200), ("Quit", 200, 300)],
+        "Options": [("Graphics", 500, 100), ("Sound", 500, 200), ("Back", 500, 300)],
+        "Sound": [("Music volume", 300, 150), ("Back", 300, 300)],
+    }
+    desk = Painted(pages, "home")
+    kind, said = await ask(desk, "click options, then sound, then back")
+    assert desk.hits == ["Options", "Sound", "Back"], said
+
+
+async def test_what_it_reads_off_a_picture_is_still_checked(ask):
+    desk = Painted({"home": [("Pay now", 200, 100), ("Cancel", 200, 200)]}, "home")
+    executor = Executor(desk)
+    executor.reader = make_brain("esger2", "").eyes
+    plan = executor.prepare(ScriptParser().feed('click "Pay now"\n')[0], Cancel())
+    assert plan.check and plan.check.level == "approve"
+    assert 200 <= plan.spot.x <= 310 and 100 <= plan.spot.y <= 136
+    executor.reader.close()
+
+
+def test_a_timer_rings():
+    executor, rang = Executor(FakeDesktop()), threading.Event()
+    executor.notify = lambda text: rang.set() if text == "Time's up: tea." else None
+    [timer] = ScriptParser().feed('timer 1 "tea"\n')
+    executor.perform(executor.prepare(timer, Cancel()), Cancel())
+    assert not rang.is_set() and rang.wait(3)
+
+
+async def test_it_turns_on_a_switch_in_windows_settings(ask):
+    def flip(desk, row):
+        role, name, states, value = desk.rows[row]
+        desk.rows[row] = (role, name, ("off",) if "on" in states else ("on",), value)
+
+    desk = Pages([button("New"), button("Open"), button("Save"), button("Print")], flip)
+
+    def open_page(what, cancel):
+        desk.log.append(("open", what))
+        rows = [
+            ("listitem", "Bluetooth & devices", (), ""),
+            button("Bluetooth", "off"),
+            button("Add device"),
+            button("More"),
+        ]
+        threading.Timer(0.3, lambda: setattr(desk, "rows", rows)).start()
+
+    desk.open, desk.resolve = open_page, lambda what: None
+    kind, said = await ask(desk, "turn on bluetooth")
+    assert ("open", "ms-settings:bluetooth") in desk.log
+    assert desk.clicked() == ["Bluetooth"] and "on" in desk.rows[1][2], said
+
+
+async def test_it_clicks_a_button_that_was_said_without_click(ask):
+    desk = Pages([button("Share screen"), button("Mute microphone"), button("Leave"), button("Record")])
+    await ask(desk, "mute my microphone")
+    assert desk.clicked() == ["Mute microphone"]

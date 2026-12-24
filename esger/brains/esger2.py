@@ -1,4 +1,4 @@
-"""Esger-2.2 as a provider. The model is the Rust program in esger2/; this only starts it and passes turns along."""
+"""Esger-2.3 as a provider. The model is the Rust program in esger2/; this only starts it and passes turns along."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 
 from .base import BrainError, Message
+from .eyes import Eyes
 
 NAME = "esger2.exe" if sys.platform == "win32" else "esger2"
 PLACES = (
@@ -26,20 +27,22 @@ def program() -> Path | None:
 
 
 class Esger2:
-    label = "Esger-2.2"
+    label = "Esger-2.3"
     hears = False
     sees = False  # it reads the request and the list of controls, not pictures
 
     def __init__(self) -> None:
         self._process: subprocess.Popen[bytes] | None = None
         self._lock = threading.Lock()
+        path = program()
+        self.eyes = Eyes(path) if path else None  # for apps that don't tell what is in them
 
     def _start(self) -> subprocess.Popen[bytes]:
         if self._process is None or self._process.poll() is not None:
             path = program()
             if path is None:
                 raise BrainError(
-                    "Esger-2.2 isn't built yet. Install Rust (rustup.rs), then run: "
+                    "Esger-2.3 isn't built yet. Install Rust (rustup.rs), then run: "
                     "cargo build --release --manifest-path esger2/Cargo.toml",
                     "key",
                 )
@@ -49,7 +52,7 @@ class Esger2:
                     [str(path), "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, creationflags=hidden
                 )
             except OSError as error:
-                raise BrainError(f"Esger-2.2 can't be started: {error}", "key") from None
+                raise BrainError(f"Esger-2.3 can't be started: {error}", "key") from None
         return self._process
 
     def _stop(self) -> None:
@@ -72,6 +75,8 @@ class Esger2:
 
     async def close(self) -> None:
         await asyncio.to_thread(self._stop)
+        if self.eyes:
+            await asyncio.to_thread(self.eyes.close)
 
     async def stream(self, system: str, messages: list[Message]) -> AsyncIterator[str]:
         yield await asyncio.to_thread(self.reply, messages)
@@ -96,7 +101,7 @@ class Esger2:
                 answer = json.loads(process.stdout.readline())
             except (OSError, ValueError):
                 process.kill()
-                raise BrainError("Esger-2.2 stopped unexpectedly. Try again.") from None
+                raise BrainError("Esger-2.3 stopped unexpectedly. Try again.") from None
         if "reply" not in answer:
-            raise BrainError(f"Esger-2.2 failed: {answer.get('error')}")
+            raise BrainError(f"Esger-2.3 failed: {answer.get('error')}")
         return answer["reply"]

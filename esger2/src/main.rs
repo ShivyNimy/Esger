@@ -1,23 +1,27 @@
 use esger2::brain::{reply, Turn};
 use esger2::commands::shown;
 use esger2::data::{Maker, Rng};
+use esger2::eyes::{Eyes, Picture, Reader};
 use esger2::json::{text, Json};
 use esger2::net::Model;
 use esger2::screen::Screen;
-use esger2::{evaluate, kernel, train};
-use std::io::{BufRead, Write};
+use esger2::{evaluate, eyes_train, kernel, train};
+use std::io::{BufRead, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 const USAGE: &str = "\
-Esger-2.2, a small desktop-control model
+Esger-2.3, a small desktop-control model
 
   esger2 ask \"open notepad and write hello\" [--screen file]   what it understood, and the script it would run
   esger2 serve                                                one JSON request per line in, one JSON reply per line out
+  esger2 look                                                 pictures of screens in, the text on them out
+  esger2 eyes picture.pgm                                     the text on one picture
   esger2 eval [--test] [-v]                                   score it on the dev requests, or on the held-out ones
   esger2 bench                                                how long a request takes
   esger2 data [count]                                         some made-up training examples
   esger2 train [--steps n] [--batch n] [--rate x] [--seed n] [--threads n] [--out file]
+  esger2 eyes-train --fonts folder [--steps n] [--out file]   teach the eyes to read, from the fonts in there
 
 --weights file uses other weights than the ones built in.";
 
@@ -40,6 +44,41 @@ fn load(args: &[String]) -> Result<Model, String> {
 /// The repository, where the tests are.
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().into()
+}
+
+/// A grey picture in the simplest format there is: "P5", width, height and 255 as text, then the pixels.
+fn pgm(data: &[u8]) -> Result<Picture, String> {
+    let (mut at, mut parts) = (0, Vec::new());
+    while parts.len() < 4 {
+        let end = data[at..].iter().position(u8::is_ascii_whitespace).ok_or("not a .pgm picture")? + at;
+        parts.push(String::from_utf8_lossy(&data[at..end]).into_owned());
+        at = end + 1;
+    }
+    let size = |i: usize| parts[i].parse::<usize>().map_err(|_| "not a .pgm picture");
+    let (w, h) = (size(1)?, size(2)?);
+    let px = data.get(at..at + w * h).filter(|_| parts[0] == "P5").ok_or("not a grey .pgm picture")?;
+    Ok(Picture { w, h, px: px.into() })
+}
+
+/// One picture after another in, each as for `pgm`; the lines of text on it out, as JSON.
+fn look() -> std::io::Result<()> {
+    let (mut input, mut out, eyes) = (std::io::stdin().lock(), std::io::stdout().lock(), Eyes::built_in());
+    let mut head = String::new();
+    while input.read_line(&mut head)? > 0 {
+        let bad = || std::io::Error::other("a picture starts with: P5 width height 255");
+        let mut parts = head.split_whitespace().skip(1).map(|n| n.parse::<usize>().ok());
+        let (w, h) = (parts.next().flatten().ok_or_else(bad)?, parts.next().flatten().ok_or_else(bad)?);
+        let mut px = vec![0; w * h];
+        input.read_exact(&mut px)?;
+        let lines = eyes.read(&Picture { w, h, px }).into_iter().map(|l| {
+            let p = [l.place.left, l.place.top, l.place.right, l.place.bottom].map(|n| Json::Number(n as f64));
+            Json::List([text(l.text)].into_iter().chain(p).collect())
+        });
+        writeln!(out, "{}", Json::List(lines.collect()))?;
+        out.flush()?;
+        head.clear();
+    }
+    Ok(())
 }
 
 fn serve(model: &Model) -> std::io::Result<()> {
@@ -127,8 +166,44 @@ fn run(args: &[String]) -> Result<(), String> {
                 seed: number(args, "--seed", 7)?,
                 threads: number(args, "--threads", cores)?.max(1),
             };
-            let out = option(args, "--out").map_or_else(|| root().join("esger2/esger-2.2.bin"), PathBuf::from);
+            let out = option(args, "--out").map_or_else(|| root().join("esger2/esger-2.3.bin"), PathBuf::from);
             train::train(&o, &out, &root()).map_err(io)?;
+        }
+        Some("look") => look().map_err(io)?,
+        Some("eyes") => {
+            // What the picture says, line by line
+            let picture = pgm(&std::fs::read(args.get(1).ok_or("which picture? it must be a .pgm file")?).map_err(io)?)?;
+            let eyes = match option(args, "--weights") {
+                Some(path) => Eyes::new(Reader::from_bytes(&std::fs::read(path).map_err(io)?)?),
+                None => Eyes::built_in(),
+            };
+            for round in ["first look", "second look"] {
+                let start = Instant::now();
+                let lines = eyes.read(&picture);
+                let took = start.elapsed().as_secs_f64() * 1e3;
+                if round == "first look" {
+                    lines.iter().for_each(|l| println!("{},{} {}x{} {:.2} {}", l.place.left, l.place.top, l.place.w(), l.place.h(), l.sure, l.text));
+                }
+                eprintln!("{round}: {} lines in {took:.1} ms", lines.len());
+            }
+        }
+        Some("eyes-sheet") => {
+            let p = eyes_train::sheet(Path::new(option(args, "--fonts").ok_or("--fonts folder?")?), number(args, "--count", 30)?).map_err(io)?;
+            let mut out = format!("P5 {} {} 255\n", p.w, p.h).into_bytes();
+            out.extend(p.px);
+            std::fs::write(option(args, "--out").unwrap_or("sheet.pgm"), out).map_err(io)?;
+        }
+        Some("eyes-train") => {
+            let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+            let o = eyes_train::Options {
+                steps: number(args, "--steps", 30_000)?.max(1),
+                batch: number(args, "--batch", 48)?.max(1),
+                rate: number(args, "--rate", 2e-3)?,
+                threads: number(args, "--threads", cores)?.max(1),
+            };
+            let start = option(args, "--weights").map(|p| Reader::from_bytes(&std::fs::read(p).map_err(io)?)).transpose()?;
+            let out = option(args, "--out").map_or_else(|| root().join("esger2/esger-2.3-eyes.bin"), PathBuf::from);
+            eyes_train::train(&o, Path::new(option(args, "--fonts").ok_or("--fonts folder?")?), &out, start).map_err(io)?;
         }
         _ => println!("{USAGE}"),
     }

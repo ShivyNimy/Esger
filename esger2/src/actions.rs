@@ -27,6 +27,38 @@ const SITES: &[(&str, &str)] = &[
     ("leetcode", "leetcode.com"), ("geeksforgeeks", "geeksforgeeks.org"), ("w3schools", "w3schools.com"),
     ("bookmyshow", "bookmyshow.com"), ("makemytrip", "makemytrip.com"),
 ];
+/// Where to search a site for something. The words go at the end.
+const SEARCHES: &[(&str, &str)] = &[
+    ("youtube", "youtube.com/results?search_query="), ("google", "google.com/search?q="), ("bing", "bing.com/search?q="),
+    ("duckduckgo", "duckduckgo.com/?q="), ("wikipedia", "en.wikipedia.org/w/index.php?search="), ("amazon", "amazon.in/s?k="),
+    ("flipkart", "flipkart.com/search?q="), ("ebay", "ebay.com/sch/i.html?_nkw="), ("etsy", "etsy.com/search?q="),
+    ("walmart", "walmart.com/search?q="), ("reddit", "reddit.com/search/?q="), ("github", "github.com/search?q="),
+    ("twitter", "x.com/search?q="), ("quora", "quora.com/search?q="), ("pinterest", "pinterest.com/search/pins/?q="),
+    ("stack overflow", "stackoverflow.com/search?q="), ("linkedin", "linkedin.com/search/results/all/?keywords="),
+    ("imdb", "imdb.com/find/?q="), ("netflix", "netflix.com/search?q="), ("gmail", "mail.google.com/mail/u/0/#search/"),
+    ("google maps", "google.com/maps/search/"), ("google drive", "drive.google.com/drive/search?q="),
+];
+/// Things Windows can turn on and off: what people call them, their page in Settings, and what the switch there is called.
+const SWITCHES: &[(&[&str], &str, &str)] = &[
+    (&["bluetooth"], "bluetooth", "bluetooth"),
+    (&["wifi", "wi-fi", "wi fi", "wireless"], "network-wifi", "wi-fi"),
+    (&["airplane mode", "aeroplane mode", "flight mode"], "network-airplanemode", "airplane mode"),
+    (&["hotspot", "mobile hotspot"], "network-mobilehotspot", "mobile hotspot"),
+    (&["night light", "night mode", "blue light filter"], "display", "night light"),
+    (&["transparency effects", "transparency"], "colors", "transparency effects"),
+    (&["notifications"], "notifications", "notifications"),
+    (&["do not disturb", "dnd"], "notifications", "do not disturb"),
+    (&["battery saver", "energy saver"], "batterysaver", "saver"),
+    (&["location", "location services"], "privacy-location", "location services"),
+    (&["camera", "camera access"], "privacy-webcam", "camera access"),
+    (&["microphone", "microphone access"], "privacy-microphone", "microphone access"),
+    (&["narrator"], "easeofaccess-narrator", "narrator"),
+    (&["magnifier"], "easeofaccess-magnifier", "magnifier"),
+    (&["sticky keys"], "easeofaccess-keyboard", "sticky keys"),
+    (&["dark mode", "dark theme"], "colors", DARK),
+];
+/// This one is a list to choose from, not a switch.
+const DARK: &str = "choose your mode";
 const FOLDERS: &[&str] = &["downloads", "documents", "desktop", "pictures", "music", "videos", "home"];
 const BROWSERS: &[&str] =
     &["chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "arc.exe"];
@@ -45,13 +77,13 @@ pub const ASKS: &[(&str, &str, &str)] = &[
     ("GOOGLE", "What should I search for?", "search"),
     ("NAME", "What should I call the file?", "name"),
 ];
-const NOTE: &str = "# esger-2.2 next: ";
+const NOTE: &str = "# esger-2.3 next: ";
 /// What to look further down for, if the script fails because it isn't on the screen.
-const SEEK: &str = "# esger-2.2 seek: ";
+const SEEK: &str = "# esger-2.3 seek: ";
 const HELP: &str = "Ask me things like: open notepad and write hello, save it as notes; search YouTube for lofi; volume up; \
     click the second Delete; open Wi-Fi settings; what is 15% of 2400; keep clicking next until you see finish; what's on my screen.";
-const WHO: &str = "I'm Esger-2.2, a small model made for Esger. I run on this PC, offline, and handle simple commands.";
-pub const CANT: &str = "Sorry, I can't do that one. I'm Esger-2.2, a small model for simple commands, like “open notepad and \
+const WHO: &str = "I'm Esger-2.3, a small model made for Esger. I run on this PC, offline, and handle simple commands.";
+pub const CANT: &str = "Sorry, I can't do that one. I'm Esger-2.3, a small model for simple commands, like “open notepad and \
     write hello”. For bigger jobs, choose another model in Settings.";
 pub const UNSURE: &str =
     "I'm not sure what you meant. Try saying it more simply, like “open chrome” or “search for train tickets”.";
@@ -583,8 +615,15 @@ impl Writer<'_> {
                     self.ended = true;
                 }
             }
+            "TURN_ON" | "TURN_OFF" => self.turn(c, rest),
+            "SWITCH" => self.switch(c, rest),
             "WAIT" => match seconds(&c.args[0]) {
-                Some(n) => self.line(format!("wait {n}")),
+                // Esger waits for half a minute at most, so it takes a few to make ten.
+                Some(n) => {
+                    let n = n.min(600.0);
+                    (0..(n / 30.0).ceil() as usize - 1).for_each(|_| self.line("wait 30"));
+                    self.line(format!("wait {}", n - 30.0 * ((n / 30.0).ceil() - 1.0)));
+                }
                 None => self.stop(&format!("I don't know how long “{shown}” is.")),
             },
             "DESCRIBE" => {
@@ -650,6 +689,73 @@ impl Writer<'_> {
             _ => return false,
         }
         true
+    }
+
+    /// Turns something on or off: a switch on the screen if there is one, else the one in Windows' settings.
+    fn turn(&mut self, c: &Command, rest: &[Command]) {
+        let want = if c.intent == "TURN_ON" { "on" } else { "off" };
+        let shown = brief(&c.args[0]);
+        let named = normal(&c.args[0]);
+        let named = named.strip_prefix("the ").or(named.strip_prefix("my ")).unwrap_or(&named);
+        let known = SWITCHES.iter().find(|s| s.0.contains(&named));
+        let has_state = |c: &&Control| c.states.iter().any(|s| s == "on" || s == "off");
+        if let Some(control) = c.control.and_then(|id| self.screen.find(id)).filter(|c| has_state(c) || known.is_none()) {
+            return self.flip(control, want, &shown);
+        }
+        if let Some((_, page, name)) = known {
+            self.line(format!("open \"ms-settings:{page}\""));
+            self.opened("systemsettings.exe", false);
+            self.look_then(Command { tries: 1, ..Command::new("SWITCH", &[name, want, &c.args[0]]) }, rest);
+        } else if c.fits.len() > 1 {
+            self.stop(&format!("I can see {} that fit “{shown}”. Tell me which, like “the second one”.", c.fits.len()));
+        } else if c.tries <= PATIENCE && self.try_later(c, rest) {
+        } else if c.tries <= PATIENCE + 1 && !self.screen.title.is_empty() {
+            // It may be further down.
+            self.line(format!("scroll down until {}", quoted(c.args[0].trim())));
+            self.look_then(Command { tries: PATIENCE + 2, ..c.clone() }, rest);
+        } else {
+            self.stop(&format!("I couldn't find a switch called “{shown}”."));
+        }
+    }
+
+    fn flip(&mut self, control: &Control, want: &str, shown: &str) {
+        let is = |state: &str| control.states.iter().any(|s| s == state);
+        if is(want) {
+            self.done.push(format!("{shown} was {want} already"));
+        } else if is("disabled") {
+            self.stop(&format!("The switch for {shown} is greyed out, so it can't be turned {want} right now."));
+        } else {
+            self.line(format!("click {}", control.id));
+            self.done.push(format!("turned {want} {shown}"));
+        }
+    }
+
+    /// The page of Windows' settings is open; finds the switch on it. (its name, on or off, what the user called it)
+    fn switch(&mut self, c: &Command, rest: &[Command]) {
+        let [name, want, called] = &c.args[..] else { return self.stop(CANT) };
+        let shown = brief(called);
+        let named = |c: &&Control| has_name(&normal(&c.name), name);
+        let on_page = self.screen.controls.iter().filter(named);
+        if name == DARK {
+            if let Some(list) = on_page.clone().find(|c| matches!(c.role.as_str(), "combobox" | "button" | "group")) {
+                let mode = if want == "on" { "Dark" } else { "Light" };
+                if normal(&list.value) == normal(mode) {
+                    return self.done.push(format!("{shown} was {want} already"));
+                }
+                self.line(format!("click {}", list.id));
+                self.line("wait 0.3");
+                return self.look_then(Command::new("PICKED", &[mode, "the colour mode"]), rest);
+            }
+        } else {
+            let mut switches: Vec<&Control> = on_page.filter(|c| c.states.iter().any(|s| s == "on" || s == "off")).collect();
+            switches.sort_by_key(|c| normal(&c.name) != *name);
+            if let Some(control) = switches.first() {
+                return self.flip(control, want, &shown);
+            }
+        }
+        if !self.try_later(c, rest) {
+            self.stop(&format!("I opened the settings for {shown}, but I can't see its switch there."));
+        }
     }
 
     fn write(&mut self, c: &Command, rest: &[Command]) {
@@ -718,6 +824,64 @@ impl Writer<'_> {
                 "MAPS" => self.search("https://www.google.com/maps/search/", &arg, format!("showed {shown} on Maps")),
                 "IMAGES" => {
                     self.search("https://www.google.com/search?tbm=isch&q=", &arg, format!("searched pictures of {shown}"));
+                }
+                "SEARCH_ON" => {
+                    let (site, what) = (normal(&arg), c.args.get(1).map_or("", |a| a.trim()).to_string());
+                    let site = site.strip_prefix("the ").unwrap_or(&site);
+                    let name = site.split('.').next().unwrap_or(site);
+                    let report = format!("searched {shown} for {}", brief(&what));
+                    if BROWSER_NAMES.contains(&site) || ["browser", "internet", "web"].contains(&site) {
+                        // "Open Chrome and search for ..." is no search on a site called Chrome.
+                        if BROWSER_NAMES.contains(&site) {
+                            self.open(&arg);
+                        }
+                        self.search("https://www.google.com/search?q=", &what, format!("searched for {}", brief(&what)));
+                        self.same_screen = false;
+                        return;
+                    }
+                    match SEARCHES.iter().find(|s| s.0 == site || s.0 == name && site.contains('.')) {
+                        Some((_, url)) => self.search(&format!("https://www.{url}").replace("www.mail.", "mail.").replace("www.drive.", "drive.")
+                            .replace("www.en.", "en."), &what, report),
+                        None => {
+                            // Google knows its way around the others.
+                            let address = SITES.iter().find(|s| s.0 == site).map(|s| s.1).or(Some(site).filter(|s| s.contains('.') && !s.contains(' ')));
+                            let words = address.map_or(format!("{what} {site}"), |a| format!("site:{a} {what}"));
+                            self.search("https://www.google.com/search?q=", &words, report);
+                        }
+                    }
+                }
+                "VOLUME_TO" => match percent(&arg) {
+                    Some(n) => {
+                        // Windows moves it in steps of 2, so go all the way down and count up from there.
+                        self.press("volumedown", 50);
+                        if n > 1 {
+                            self.press("volumeup", (n / 2) as usize);
+                        }
+                        self.done.push(format!("set the volume to {}%", n / 2 * 2));
+                    }
+                    None => self.stop(&format!("I don't know how loud “{shown}” is. Try a number from 0 to 100.")),
+                },
+                "TIMER" => match seconds(&arg).filter(|n| (1.0..=86_400.0).contains(n)) {
+                    Some(n) => {
+                        self.line(format!("timer {n} {}", quoted(&shown)));
+                        self.done.push(format!("started a timer for {shown}; I'll tell you when it's over, as long as Esger is running"));
+                    }
+                    None => self.stop(&format!("I don't know how long “{shown}” is. Try “10 minutes”.")),
+                },
+                "EMAIL" => {
+                    let plain = |s: &str| in_url(s).replace('+', "%20");
+                    let body = c.args.get(1).map_or(String::new(), |m| format!("?body={}", plain(m)));
+                    self.line(format!("open {}", quoted(&format!("mailto:{}{body}", plain(&arg).replace("%40", "@")))));
+                    self.opened("mail", false);
+                    self.fresh = false;
+                    self.done.push(format!("started an email to {shown}; check it, then send it"));
+                }
+                "DRAG" => {
+                    let to = c.args.get(1).map_or("", |a| a.trim());
+                    let end = self.screen.called(to, c.control);
+                    let end = end.filter(|_| self.same_screen).map_or_else(|| quoted(to), |c| c.id.to_string());
+                    self.line(format!("drag {target} to {end}"));
+                    self.done.push(format!("dragged {shown} to {}", brief(to)));
                 }
                 "TYPE" => {
                     if self.fresh && NEW_DOCUMENT.contains(&self.app.as_str()) {
@@ -938,28 +1102,58 @@ fn fingerprint(screen: &Screen) -> String {
     format!("{:x}", h.finish())
 }
 
+/// "40", "75%", "half", "full" as a number from 0 to 100.
+fn percent(s: &str) -> Option<u32> {
+    let s = normal(s);
+    let s = s.trim_end_matches(['%', '.']).trim_end_matches("percent").trim();
+    let word = match s {
+        "zero" | "nothing" | "minimum" | "min" | "lowest" => Some(0),
+        "quarter" | "a quarter" => Some(25),
+        "half" | "halfway" | "the middle" | "medium" => Some(50),
+        "full" | "max" | "maximum" | "the maximum" | "the max" | "highest" => Some(100),
+        _ => None,
+    };
+    word.or_else(|| s.parse().ok().map(|n: u32| n.min(100)))
+        .or_else(|| ["ten", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety", "hundred"].iter()
+            .position(|w| *w == s).map(|i| 10 * (i as u32 + 1)))
+}
+
 /// "10 seconds", "half a minute", "two mins" in seconds.
 fn seconds(s: &str) -> Option<f64> {
-    const WORDS: [(&str, f64); 16] = [
-        ("a", 1.0), ("an", 1.0), ("one", 1.0), ("two", 2.0), ("three", 3.0), ("four", 4.0), ("five", 5.0), ("six", 6.0),
-        ("seven", 7.0), ("eight", 8.0), ("nine", 9.0), ("ten", 10.0), ("fifteen", 15.0), ("twenty", 20.0), ("thirty", 30.0),
-        ("half", 0.5),
+    const WORDS: [(&str, f64); 14] = [
+        ("one", 1.0), ("two", 2.0), ("three", 3.0), ("four", 4.0), ("five", 5.0), ("six", 6.0), ("seven", 7.0), ("eight", 8.0),
+        ("nine", 9.0), ("ten", 10.0), ("fifteen", 15.0), ("twenty", 20.0), ("thirty", 30.0), ("forty", 40.0),
     ];
     let s = s.to_lowercase();
     let split = s.find(|c: char| c.is_ascii_alphabetic()).filter(|i| *i > 0 && s.as_bytes()[i - 1].is_ascii_digit());
     let s = split.map_or(s.clone(), |i| format!("{} {}", &s[..i], &s[i..])); // "10s"
-    let (mut n, mut unit) = (None, 1.0);
-    for w in s.split_whitespace() {
+    let (mut total, mut n, mut article, mut last) = (0.0, None, false, 1.0);
+    for w in s.split(|c: char| c.is_whitespace() || c == '-') {
         let w = w.trim_end_matches(['.', ',', '!']);
         if let Some(x) = w.parse().ok().or(WORDS.iter().find(|(k, _)| *k == w).map(|(_, x)| *x)) {
             n = n.or(Some(x));
-        } else if w.starts_with("min") {
-            unit = 60.0;
-        } else if w == "moment" || w == "bit" || w == "while" {
-            unit = 2.0;
+        } else if w == "a" || w == "an" {
+            article = true;
+        } else if w == "half" {
+            n = Some(n.unwrap_or(0.0) + 0.5); // "two and a half"
+        } else {
+            let unit = match w {
+                "h" | "hr" | "hrs" => 3600.0,
+                "s" => 1.0,
+                "moment" | "bit" | "while" => 2.0,
+                _ if w.starts_with("hour") => 3600.0,
+                _ if w.starts_with("min") => 60.0,
+                _ if w.starts_with("sec") => 1.0,
+                _ => continue,
+            };
+            if let Some(x) = n.take().or(article.then_some(1.0)) {
+                total += x * unit;
+            }
+            (article, last) = (false, unit);
         }
     }
-    n.map(|n: f64| (n * unit).clamp(0.1, 600.0))
+    let total = total + n.unwrap_or(0.0) * last; // "an hour and a half"
+    (total > 0.0).then_some(total)
 }
 
 /// The text that a `read` brought back.
@@ -1273,6 +1467,67 @@ mod tests {
         assert_eq!(go_on(&one, &screen("1 text \"Ready to go\" 5,5"), ""), "press ctrl+c\ndone Ready is there, copied.\n");
         assert_eq!([seconds("10 seconds"), seconds("half a minute"), seconds("2 mins"), seconds("10s"), seconds("x")],
                    [Some(10.0), Some(30.0), Some(120.0), Some(10.0), None]);
+    }
+
+    #[test]
+    fn lengths_of_time_and_volumes() {
+        for (said, n) in [
+            ("an hour and a half", 5400.0), ("1 hour 20 minutes", 4800.0), ("half an hour", 1800.0), ("a minute", 60.0), ("90 sec", 90.0),
+            ("two and a half minutes", 150.0), ("a moment", 2.0), ("5-minute", 300.0), ("3", 3.0), ("2h", 7200.0),
+        ] {
+            assert_eq!(seconds(said), Some(n), "{said}");
+        }
+        for (said, n) in [("40", 40), ("75%", 75), ("half", 50), ("full", 100), ("30 percent", 30), ("sixty", 60), ("400", 100)] {
+            assert_eq!(percent(said), Some(n), "{said}");
+        }
+        assert_eq!(percent("loud"), None);
+        let s = screen("");
+        assert_eq!(fresh(&[Command::new("WAIT", &["70 seconds"])], &s), "wait 30\nwait 30\nwait 10\ndone Done.\n");
+        let louder = fresh(&[Command::new("VOLUME_TO", &["41%"])], &s);
+        assert_eq!(louder, "press volumedown x50\npress volumeup x20\ndone Set the volume to 40%.\n");
+        assert!(fresh(&[Command::new("TIMER", &["5 minutes"])], &s).starts_with("timer 300 \"5 minutes\"\ndone Started a timer"));
+    }
+
+    #[test]
+    fn it_turns_things_on_and_off() {
+        let s = screen("1 checkbox \"Dark mode\" [off] 5,5\n2 button \"Subtitles\" [on] 5,30\n3 listitem \"Bluetooth & devices\" 5,60");
+        let ask = |intent: &str, what: &str, id| fresh(&[Command { control: id, ..Command::new(intent, &[what]) }], &s);
+        assert_eq!(ask("TURN_ON", "dark mode", Some(1)), "click 1\ndone Turned on dark mode.\n");
+        assert_eq!(ask("TURN_ON", "subtitles", Some(2)), "done Subtitles was on already.\n");
+        // Not on this screen, but Windows has it: the entry in the list is no switch.
+        let first = ask("TURN_OFF", "bluetooth", Some(3));
+        assert!(first.starts_with("open \"ms-settings:bluetooth\"\n# ") && first.ends_with("\nlook\n"), "{first}");
+        let page = screen("4 listitem \"Bluetooth & devices\" 5,60\n5 button \"Bluetooth\" [on] 90,60");
+        assert_eq!(go_on(&first, &page, ""), "click 5\ndone Turned off bluetooth.\n");
+        // The page is slow, and then there is no such switch on this PC.
+        let mut script = first;
+        for _ in 0..PATIENCE {
+            script = go_on(&script, &s, "");
+            assert!(script.ends_with("\nwait 0.4\nlook\n"), "{script}");
+        }
+        assert!(go_on(&script, &s, "").starts_with("done I opened the settings for bluetooth, but"));
+        let dark = ask("TURN_ON", "dark theme", None);
+        let list = go_on(&dark, &screen("7 combobox \"Choose your mode\" 9,9 = \"Light\""), "");
+        assert!(list.starts_with("click 7\nwait 0.3\n# "), "{list}");
+        assert!(go_on(&list, &screen("8 listitem \"Light\" 9,9\n9 listitem \"Dark\" 9,30"), "").starts_with("click 9\n"));
+        // Something of the app's own, which may be further down
+        assert!(ask("TURN_ON", "gift wrap", None).starts_with("scroll down until \"gift wrap\"\n# "));
+    }
+
+    #[test]
+    fn it_drags_mails_and_searches_sites() {
+        let s = screen("1 listitem \"notes.txt\" 5,5\n2 listitem \"Backup\" 5,30\n3 listitem \"Old\" 5,60");
+        let drag = |to: &str| fresh(&[Command { control: Some(1), ..Command::new("DRAG", &["notes", to]) }], &s);
+        assert!(drag("the backup folder").starts_with("drag 1 to 2\n"));
+        assert!(drag("Trash").starts_with("drag 1 to \"Trash\"\n"));
+        let mail = fresh(&[Command::new("EMAIL", &["a@b.in", "hi, it's 5 & fine"])], &s);
+        assert!(mail.starts_with("open \"mailto:a@b.in?body=hi%2C%20it%27s%205%20%26%20fine\"\n"), "{mail}");
+        let search = |site: &str| fresh(&[Command::new("SEARCH_ON", &[site, "old coins"])], &s);
+        assert!(search("eBay").starts_with("open \"https://www.ebay.com/sch/i.html?_nkw=old+coins\"\n"));
+        assert!(search("wikipedia.org").starts_with("open \"https://en.wikipedia.org/w/index.php?search=old+coins\"\n"));
+        assert!(search("Chrome").starts_with("open \"Chrome\"\nopen \"https://www.google.com/search?q=old+coins\"\n"));
+        assert!(search("zomato").starts_with("open \"https://www.google.com/search?q=site%3Azomato.com+old+coins\"\n"));
+        assert!(search("olx").starts_with("open \"https://www.google.com/search?q=old+coins+olx\"\n"));
     }
 
     #[test]

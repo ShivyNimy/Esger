@@ -52,6 +52,10 @@ def phrase(action: Action, name: str = "") -> str:
         return f"Dragging {what or 'this'}{onto}"
     if verb == "wait":
         return f"Waiting for {_short(action.text)}" if action.text and not action.direction else "Waiting"
-    return {"read": "Reading the text", "zoom": "Looking closer", "draw": "Drawing", "look": "Looking"}.get(
-        verb, "Working"
-    )
+    return {
+        "read": "Reading the text",
+        "zoom": "Looking closer",
+        "draw": "Drawing",
+        "look": "Looking",
+        "timer": "Setting a timer",
+    }.get(verb, "Working")

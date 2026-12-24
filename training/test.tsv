@@ -96,7 +96,7 @@ where is the search box?	SHOW|search
 make a new folder called Photos 2026	NEW_FOLDER|Photos 2026
 rename it to final draft	RENAME|final draft
 open wifi settings	SET_WIFI
-turn on bluetooth	SET_BLUETOOTH
+turn on bluetooth	TURN_ON|bluetooth
 change my wallpaper	SET_PERSONALIZE
 check for windows updates	SET_UPDATE
 increase the brightness	SET_DISPLAY

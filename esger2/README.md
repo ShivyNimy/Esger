@@ -1,6 +1,6 @@
 # Esger-2.2
 
-A small model that turns a short request, plus the list of controls on screen, into Esger's action script. Everything is plain Rust with no crates: the matrix kernels, the network, backpropagation, the training-data generator and the runtime. It starts from random weights; no other model is used or distilled.
+A small model that turns a short request, plus the list of controls on screen, into Esger's action script. Everything is plain Rust with no crates: the matrix kernels, the network, backpropagation, the training-data generator and the runtime. It starts from random weights; no other model is used or distilled. A second small network of our own reads text off the screen.
 
 ```bat
 cargo build --release
@@ -8,11 +8,20 @@ target\release\esger2 ask "open notepad and write hello"
 target\release\esger2 eval             # scores on the dev requests (add --test for the held-out ones, -v for misses)
 target\release\esger2 bench
 target\release\esger2 train            # makes esger-2.2.bin again, then build once more to include it
+target\release\esger2 eyes screen.pgm  # the text on a picture
 ```
 
-`serve` reads one JSON object per line (`asked`, `earlier`, `before`, `news`, `screen`, `sound`) and answers each with `{"reply": script}`; `esger/brains/esger2.py` uses it.
+`serve` reads one JSON object per line (`asked`, `earlier`, `before`, `news`, `screen`, `sound`) and answers each with `{"reply": script}`; `esger/brains/esger2.py` uses it. `look` reads grey pictures (`P5 width height 255`, then the pixels) and answers each with the lines of text on it; `esger/brains/eyes.py` uses that.
 
-## New in 2.2
+## New in 2.3
+
+- **Eyes**: when a window doesn't tell Windows what is in it, Esger-2 reads the text on its picture and can click, check, wait for and read it. The same goes when something you named isn't among the controls
+- **Switches**: “turn off bluetooth”, “dark mode on karo”: uses the switch on the screen, or finds the one in Windows' settings, and leaves it alone if it is set already
+- **Search a site**: “search ebay for old coins”
+- **Volume to a level, timers, emails, dragging, half-screen windows, clipboard history, emoji panel**
+- **Buttons without “click”**: “mute my microphone” presses *Mute microphone*
+
+## Since 2.2
 
 - **Drop-down lists**: “choose nepal from the country dropdown and click continue”
 - **Menus in one go**: “click file then export”
@@ -38,7 +47,9 @@ After opening something, it picks the control from the new screen instead of the
 
 About 2 million weights: a transformer with 3 encoder and 2 decoder layers, 128 wide, stored as 16-bit floats (4 MB). It writes a short list of commands under a grammar, so every answer is valid. Names and texts are pointed at in the request, never generated, so it can't make them up. For clicking and filling, it also points at one of the controls on screen, or at “not there, or unclear”. `src/actions.rs` turns the commands into script lines with ordinary rules.
 
-Training examples are made by `src/data.rs` from the phrases in `data/`, with made-up screens. The model in this folder took 55,000 steps of 64 examples, 42 minutes on two processor cores (`train --steps 55000`).
+Training examples are made by `src/data.rs` from the phrases in `data/`, with made-up screens. The model in this folder took 60,000 steps of 64 examples, 76 minutes on two processor cores that also trained the eyes (`train --steps 60000`).
+
+**The eyes** (`src/eyes.rs`): plain rules find lines of text in the picture. A convolutional network with 198,000 weights (0.4 MB) reads each line. `src/font.rs` and `src/eyes_train.rs` draw made-up text in 43 open font families, in many sizes and colours, with icons and borders around it, and train on that (45,000 steps, 63 minutes; `tools/fonts.py` fetches the fonts). They read Latin letters, digits and common signs, not Hindi. They don't recognise icons or pictures.
 
 What is left to do is written into the script as a comment, and read back on the next turn with the new screen. The network then points at the controls again.
 
@@ -46,23 +57,27 @@ What is left to do is written into the script as a comment, and read back on the
 
 Exactly right:
 
-| | Esger-2.1 | Esger-2.2 |
+| | Esger-2.2 | Esger-2.3 |
 |---|---|---|
-| **New requests** (`data/hard_test.tsv`) | 31 / 50 | 46 / 50 |
-| **New screens** (`data/screens_test3.txt`), command and control | 20 / 30 | 29 / 30 |
-| Older requests (`training/test.tsv`) | 133 / 136 | 134 / 136 |
-| Older screens (`data/screens_test.txt`) | 54 / 60 | 58 / 60 |
-| Requests for the 2.1 skills (`data/skills_test.tsv`) | 43 / 44 | 43 / 44 |
-| Second set of screens (`data/screens_test2.txt`) | 30 / 32 | 31 / 32 |
+| **New requests** (`data/pc_test.tsv`) | 21 / 60 | 55 / 60 |
+| **New screens** (`data/screens_test4.txt`), command and control | 10 / 30 | 18 / 30 |
+| Hard requests (`data/hard_test.tsv`) | 46 / 50 | 49 / 50 |
+| Third set of screens (`data/screens_test3.txt`) | 29 / 30 | 28 / 30 |
+| Older requests (`training/test.tsv`) | 134 / 136 | 134 / 136 |
+| Older screens (`data/screens_test.txt`) | 58 / 60 | 58 / 60 |
+| Requests for the 2.1 skills (`data/skills_test.tsv`) | 43 / 44 | 42 / 44 |
+| Second set of screens (`data/screens_test2.txt`) | 31 / 32 | 31 / 32 |
 
-The new sets were written before 2.2 was made and not used to tune it. They lean on what 2.2 was meant to add, and 2.1 has no command for drop-down lists (6 of the 80), so expect a smaller difference in daily use. The older sets are no longer a fair measure: the kinds of mistakes 2.1 made on them decided what to improve.
+The new sets were written before any 2.3 training data and not used to tune it. Many of the new requests need commands that 2.2 doesn't have, so expect a smaller difference in daily use. The other sets are no longer a fair measure, as their misses guided earlier versions. One label in `training/test.tsv` changed: “turn on bluetooth” now means the switch, not just its page in Settings. After these scores were taken, a rule was added outside the network for buttons that are named without “click”; the scores don't include it.
+
+The eyes read 93.8% of lines exactly right in four font families they never trained on (1.1% of characters wrong). Those are made-up lines like the training ones, about a sixth of them random characters.
 
 We wrote all test requests ourselves, along with the training phrases, so this is not independent testing. The trainer skips any generated request that is word for word in a test file.
 
 ## Speed
 
-Inside the program, a typical request takes 0.5 ms and a very long one 1 ms (medians, one 2.6 GHz Xeon core, AVX-512; 0.6 and 1.7 ms with AVX2 only), the same as 2.1 on the same machine. In a simulated app, looking again before every click, Esger made about 310 clicks a minute, and 830 when one look was enough. Real apps react more slowly than the simulated one, and this has not been measured with real apps on a Windows PC.
+Inside the program, a typical request takes 0.5 ms and a very long one 1 ms (medians, one 2.6 GHz Xeon core, AVX-512; 0.6 and 1.7 ms with AVX2 only), the same as 2.2. Reading a full 1920x1080 screen of 73 lines takes 28 ms on two cores, and 15 ms if nothing on it changed. In a simulated app, looking again before every click, Esger made about 290 clicks a minute, and 830 when one look was enough. Real apps react more slowly than the simulated one.
 
 ## Known misses
 
-It can still cut a typed message short: “write sorry I'm late, the bus broke down” leaves out the last two words, and “type I left the keys in the kitchen drawer” looks for a box called “kitchen drawer”. It turns down some requests it should know, such as three menus in a row with commas. It doesn't see pictures, know facts, or plan steps you didn't mention.
+Requests that only make sense from what is on the screen are its weakest point: with a video call open, “leave the meeting” doesn't find the *Leave* button. It can still cut a typed message short (“write call the plumber, the tap leaks”). On a window that only shows a picture it can click and read, but not fill in boxes, because it can't tell where they are. It doesn't know facts, or plan steps you didn't mention.

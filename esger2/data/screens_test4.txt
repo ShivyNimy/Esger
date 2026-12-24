@@ -1,0 +1,88 @@
+# Held-out screens for Esger-2.3, written before its training data was and never used to tune it.
+@ settings
+Active window: "Settings" (systemsettings.exe)
+Controls:
+1 edit "Find a setting" 160,90
+2 listitem "System" 120,150
+3 listitem "Bluetooth & devices" 120,190 = "selected"
+4 listitem "Network & internet" 120,230
+5 text "Bluetooth & devices" 520,90
+6 button "Bluetooth" [on] 1180,150
+7 button "Add device" 1180,210
+8 listitem "Galaxy Buds" 600,280
+9 button "More options for Galaxy Buds" 1180,280
+10 button "Phone Link" 640,340
+11 button "Swift Pair" [off] 1180,400
+12 button "Minimize" 1290,12
+13 button "Close" 1390,12
+? turn off bluetooth	TURN_OFF	6
+? switch on swift pair	TURN_ON	11
+? is bluetooth on	CHECK	6
+? pair a new device	CLICK	7
+? go to the network section	CLICK	4
+? show me where i can search settings	SHOW	1
+? disable swift pair	TURN_OFF	11
+@ files
+Active window: "Projects" (explorer.exe)
+Controls:
+1 button "New" 60,60
+2 button "Cut" 120,60
+3 button "Copy" 160,60
+4 button "Rename" 240,60
+5 button "Sort" 330,60
+6 edit "Search Projects" 1250,30
+10 listitem "Archive" 300,140
+11 listitem "Drawings" 300,170
+12 listitem "budget 2026.xlsx" 300,200
+13 listitem "cover.png" 300,230
+14 listitem "plan v1.docx" 300,260
+15 listitem "plan v2.docx" 300,290
+? drag cover.png into drawings	DRAG	13
+? move plan v1 to archive by dragging it	DRAG	14
+? open the second plan	DOUBLE	15
+? double click budget 2026	DOUBLE	12
+? right click on drawings	RIGHT	11
+? select the cover picture	CLICK	13
+? click sort	CLICK	5
+? how many plans are there	HOW_MANY	14,15
+@ video call
+Active window: "Weekly sync | Meeting" (teams.exe)
+Controls:
+1 button "Mute mic" 500,800
+2 button "Turn camera off" 580,800
+3 button "Share screen" 660,800
+4 button "Raise hand" 740,800
+5 button "Show chat" 820,800
+6 button "Leave" 1000,800
+7 checkbox "Live captions" [off] 1200,300
+8 checkbox "Blur background" [on] 1200,340
+9 text "Asha is presenting" 700,40
+? mute my microphone	CLICK	1
+? present my screen	CLICK	3
+? turn on captions	TURN_ON	7
+? turn off the background blur	TURN_OFF	8
+? leave the meeting	CLICK	6
+? who is presenting	READ	9
+? put my hand up	CLICK	4
+@ bakery
+Active window: "Sweet Crumb Bakery" (msedge.exe)
+Controls:
+1 link "Menu" 200,60
+2 link "Offers" 280,60
+3 link "Contact" 360,60
+4 text "Chocolate truffle cake" 300,300
+5 button "Add to basket" 300,360
+6 text "Carrot cake" 700,300
+7 button "Add to basket" 700,360
+8 combobox "Weight" 300,420 = "500 g"
+9 edit "Message on cake" 300,470
+10 checkbox "Eggless" [off] 300,510
+11 button "Basket (2)" 1300,60
+? open my basket	CLICK	11
+? click the first add to basket	CLICK	5
+? press the add to basket on the right	CLICK	7
+? write happy birthday Anu in the message on cake	FILL	9
+? set weight to 1 kg	PICK	8
+? tick eggless	CLICK	10
+? is there a gluten free option	CHECK	none
+? show me the offers page link	SHOW	2

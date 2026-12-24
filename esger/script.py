@@ -95,7 +95,7 @@ _VERB_ALIASES = {
 }  # fmt: skip
 VERBS = {
     "say", "open", "focus", "click", "double", "right", "middle", "move", "drag", "scroll", "type", "fill", "paste",
-    "press", "wait", "read", "look", "zoom", "draw", "clear", "ask", "confirm", "done", "heard",
+    "press", "wait", "read", "look", "zoom", "draw", "clear", "ask", "confirm", "done", "heard", "timer",
 }  # fmt: skip
 
 _TOKEN = re.compile(
@@ -356,6 +356,12 @@ def _build(verb: str, line: str, args: _Args) -> Item:
             return Action(verb, line, text=text, direction="gone" if gone else "")
         seconds = args.number()
         return Action(verb, line, seconds=min(30.0, seconds if seconds is not None else 1.0))
+
+    if verb == "timer":
+        seconds = args.number()
+        if not seconds or not 1 <= seconds <= 86_400:
+            return Bad(line, 'use: timer <seconds> "what for"')
+        return done(seconds=seconds, text=args.string() or "")
 
     if verb == "read":
         return Action(verb, line, target=args.target() if args else None)

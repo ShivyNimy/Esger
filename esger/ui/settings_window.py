@@ -50,7 +50,7 @@ ABOUT = {
 }
 DEFAULT_MODEL = {
     "esger": "esger-1.0",
-    "esger2": "esger-2.2",
+    "esger2": "esger-2.3",
     "gemini": "gemini-helium",
     "openai": "gpt-6.1-terra",
     "anthropic": "claude-fable-5-2",

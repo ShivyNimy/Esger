@@ -1,0 +1,61 @@
+# Held-out requests for Esger-2.3, written before its training phrases were and never used to tune it: request, commands, context.
+turn bluetooth off	TURN_OFF|bluetooth
+switch on night light	TURN_ON|night light
+enable dark mode	TURN_ON|dark mode
+can you turn off the wifi please	TURN_OFF|wifi
+i don't want notifications, turn them off	TURN_OFF|notifications
+put my laptop in airplane mode	TURN_ON|airplane mode
+disable battery saver	TURN_OFF|battery saver
+bluetooth chalu karo	TURN_ON|bluetooth
+dark mode band kar do	TURN_OFF|dark mode
+turn on do not disturb and open spotify	TURN_ON|do not disturb ; OPEN|spotify
+set the volume to 30	VOLUME_TO|30
+volume at 65 percent please	VOLUME_TO|65 percent
+make the volume 10%	VOLUME_TO|10%
+turn it up a bit	VOLUME_UP
+search amazon for running shoes	SEARCH_ON|amazon|running shoes
+find a used cycle on olx	SEARCH_ON|olx|a used cycle
+look up photosynthesis on wikipedia	SEARCH_ON|wikipedia|photosynthesis
+on flipkart search for a 20 litre bucket	SEARCH_ON|flipkart|a 20 litre bucket
+search github for a snake game in rust	SEARCH_ON|github|a snake game in rust
+search for guitar lessons on youtube	YOUTUBE|guitar lessons
+google the capital of peru	GOOGLE|the capital of peru
+set a timer for 25 minutes	TIMER|25 minutes
+start a 10 minute timer	TIMER|10 minute
+timer lagao 5 minute ka	TIMER|5 minute
+email priya@school.org saying the fees are paid	EMAIL|priya@school.org|the fees are paid
+write an email to dev.team@acme.io	EMAIL|dev.team@acme.io
+mail boss@office.com that I'll be late on monday	EMAIL|boss@office.com|I'll be late on monday
+snap this window to the left	SNAP_LEFT
+put this window on the right side of the screen	SNAP_RIGHT
+open chrome and move it to the left half	OPEN|chrome ; SNAP_LEFT
+show me my clipboard history	CLIPBOARD
+open the emoji picker	EMOJI
+drag invoice.pdf to the archive folder	DRAG|invoice.pdf|archive
+drag the logo onto the header	DRAG|logo|header
+type we ran out of milk, can you get some on the way	TYPE|we ran out of milk, can you get some on the way
+write I parked the car behind the blue building	TYPE|I parked the car behind the blue building
+type sorry, the lift is broken so use the stairs	TYPE|sorry, the lift is broken so use the stairs
+write hey Karan, the parcel came but the box was torn	TYPE|hey Karan, the parcel came but the box was torn
+type the doctor said rest for two days and drink water	TYPE|the doctor said rest for two days and drink water
+open notepad and write call the plumber, the tap leaks	OPEN|notepad ; TYPE|call the plumber, the tap leaks
+write dear sir, my son has fever so he can't come today	TYPE|dear sir, my son has fever so he can't come today
+click tools, then options, then advanced	CLICK|tools ; CLICK|options ; CLICK|advanced
+go to insert, picture, from file	CLICK|insert ; CLICK|picture ; CLICK|from file
+click view then zoom then 100%	CLICK|view ; CLICK|zoom ; CLICK|100%
+click edit and then find and replace	CLICK|edit ; CLICK|find and replace
+close this tab and move to the previous one	CLOSE_TAB ; PREV_TAB
+copy this and paste it in a new tab	COPY ; NEW_TAB ; PASTE
+select everything and copy it	SELECT_ALL ; COPY
+forget it	STOP
+cancel that, stop	STOP
+open paint	OPEN|paint
+scroll down twice	SCROLL_DOWN|x2
+is there a refund option	CHECK|refund
+what is 18% of 950	CALC|18% of 950
+order biryani for two	UNSUPPORTED
+write an email asking my teacher for leave	UNSUPPORTED
+translate this letter into french	UNSUPPORTED
+make this picture brighter	UNSUPPORTED
+which of these phones is the best value	UNSUPPORTED
+delete every photo from last year	UNSUPPORTED

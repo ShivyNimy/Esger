@@ -2,11 +2,12 @@
 //! request means. Every name, text, file, search and screen is made up on the spot, so the network
 //! learns to read the words around them and point at them, not to memorise them.
 
-use crate::commands::{vocab, AIMED, FILLED};
+use crate::commands::{vocab, AIMED, FILLED, SWITCHED};
 use crate::screen::{also_called, concepts, has_name, means, normal, roles_for, Concept, Control};
 use std::collections::HashMap;
 
 /// A small, fast random number generator (SplitMix64).
+#[derive(Clone)]
 pub struct Rng(pub u64);
 
 impl Rng {
@@ -336,8 +337,13 @@ impl Maker {
     }
 
     fn sentence(&self, r: &mut Rng) -> String {
-        if r.chance(0.35) {
-            return self.message(r);
+        match r.unit() {
+            x if x < 0.3 => return self.message(r),
+            x if x < 0.62 => {
+                let s = self.natural(r);
+                return if r.chance(0.3) { capital(&s) } else { s };
+            }
+            _ => {}
         }
         let (n, m, v, who) = (self.noun(r), self.noun(r), self.any(r, "VERBS"), self.name(r));
         let a = self.any(r, "ADJECTIVES");
@@ -380,6 +386,43 @@ impl Maker {
             }
         }
         s
+    }
+
+    /// Whole clauses the way people chain them: "sorry, the shop is shut so I'll be late". Everything in them is typed.
+    fn natural(&self, r: &mut Rng) -> String {
+        let clause = |r: &mut Rng| {
+            let c = self.any(r, "CLAUSES").to_string();
+            if r.chance(0.4) {
+                // Another thing in the same sentence, so that it is the shape that gets learned.
+                let words: Vec<&str> = c.split(' ').collect();
+                if let Some(i) = words.iter().position(|w| ["the", "my", "your", "a"].contains(w)).filter(|i| i + 1 < words.len()) {
+                    let noun = if r.chance(0.3) { format!("{} {}", self.any(r, "ADJECTIVES"), self.noun(r)) } else { self.noun(r) };
+                    return [&words[..=i], &[noun.as_str()], &words[i + 2..]].concat().join(" ");
+                }
+            }
+            c
+        };
+        let part = |r: &mut Rng| match r.below(10) {
+            0..=4 => clause(r),
+            5 | 6 => self.any(r, "ASKS2").to_string(),
+            7 => format!("{} {} the {}", r.pick(&["I", "we", "they", "she", "he"]), r.pick(&["lost", "found", "left", "saw", "broke", "fixed", "sold", "cleaned", "forgot", "parked", "painted"]), self.noun(r)),
+            8 => format!("the {} {} {}", self.noun(r), r.pick(&["broke down", "came back", "ran out", "fell off", "is gone", "gave up", "shut down", "went home", "came apart", "is full"]), r.pick(&["again", "today", "on the way", "last night", "this morning", ""])),
+            _ => format!("{} {}", clause(r), r.pick(&["behind the school", "near the old bridge", "on the second floor", "next to the bakery", "for three days", "on the way home", "at the corner", "in the top drawer", "under the stairs", "by the front door"])),
+        };
+        let mut s = String::new();
+        if r.chance(0.35) {
+            s = self.any(r, "OPENERS").to_string();
+            if r.chance(0.25) {
+                s = format!("{s} {}", self.name(r));
+            }
+            s += r.pick(&[", ", ", ", ", ", " ", ": "]);
+        }
+        s += part(r).trim();
+        for _ in 0..r.weighted(&[0.3, 0.5, 0.2]) {
+            s += self.any(r, "LINKERS");
+            s += part(r).trim();
+        }
+        s + r.pick(&["", "", "", "", ".", "!", "?"])
     }
 
     /// What people really write to each other: times, places and short forms, which all look like something to do.
@@ -476,6 +519,10 @@ impl Maker {
     }
 
     fn control(&self, r: &mut Rng) -> String {
+        if r.chance(0.12) {
+            let c = self.any(r, "LONGCONTROLS");
+            return recase(r, c);
+        }
         if r.chance(0.7) {
             let c = self.any(r, "CONTROLS");
             return recase(r, c);
@@ -574,6 +621,11 @@ impl Maker {
         (word + end, n)
     }
 
+    /// Something for one of the slots in the phrases, for the eyes to read.
+    pub fn sample(&self, r: &mut Rng, slot: &str) -> String {
+        if slot == "month" { self.any(r, "MONTHS").into() } else { self.fill(r, slot) }
+    }
+
     fn fill(&self, r: &mut Rng, slot: &str) -> String {
         let listed = |r: &mut Rng, list: &str| self.any(r, list).to_string();
         let cased = |r: &mut Rng, list: &str| {
@@ -655,6 +707,29 @@ impl Maker {
                 )
             }
             "then" | "last" => self.control(r),
+            "shop" if r.chance(0.1) => pseudo(r),
+            "shop" => cased(r, "SHOPS"),
+            "level" => {
+                let n = if r.chance(0.6) { 5 * r.range(0, 20) } else { r.range(0, 100) };
+                format!("{n}{}", r.pick(&["", "", "%", "%", " percent", " %"]))
+            }
+            "address" => {
+                let who = one_of!(r,
+                    |r: &mut Rng| self.name(r).to_lowercase(), |r: &mut Rng| format!("{}.{}", self.name(r).to_lowercase(), self.name(r).to_lowercase()),
+                    |r: &mut Rng| self.any(r, "ROLES").replace(' ', "."), |r: &mut Rng| pseudo(r), |r: &mut Rng| format!("{}{}", self.name(r).to_lowercase(), r.range(1, 999)),
+                    |r: &mut Rng| self.noun(r).replace(' ', "_"),
+                );
+                let at = one_of!(r,
+                    |r: &mut Rng| r.pick(&["gmail.com", "outlook.com", "yahoo.com", "example.com", "gmail.com", "hotmail.com"]).to_string(),
+                    |r: &mut Rng| format!("{}.{}", pseudo(r), r.pick(&["com", "in", "org", "io", "co.in", "edu", "net"])),
+                    |r: &mut Rng| format!("{}.{}", self.noun(r).replace(' ', ""), r.pick(&["com", "in", "org", "io", "gov.in"])),
+                );
+                format!("{who}@{at}")
+            }
+            "dest" => one_of!(r,
+                |r: &mut Rng| listed(r, "FOLDERS"), |r: &mut Rng| self.control(r), |r: &mut Rng| self.noun(r), |r: &mut Rng| self.filename(r),
+                |r: &mut Rng| r.pick(&["archive", "trash", "recycle bin", "canvas", "timeline", "sidebar", "playlist", "done column", "upload area", "Backup", "Old files"]).to_string(),
+            ),
             "field2" => self.fill(r, "field"),
             "value2" => self.fill(r, "value"),
             "option" => if r.chance(0.7) { cased(r, "OPTIONS") } else { let s = self.words(r, 1, 3); recase(r, &s) },
@@ -685,7 +760,11 @@ impl Maker {
         let mut out: Vec<Control> = Vec::new();
         let mut id = r.range(1, 60) as u32;
         let mut add = |r: &mut Rng, role: &str, name: String, x: f32, y: f32| {
+            let (role, state) = role.split_once(' ').unwrap_or((role, ""));
             let mut c = Control { id, role: role.into(), name, x, y, ..Default::default() };
+            if !state.is_empty() {
+                c.states.push(state.into());
+            }
             match role {
                 "checkbox" => c.states.push(r.pick(&["on", "off"]).to_string()),
                 "tab" | "radio" | "listitem" if r.chance(0.12) => c.states.push("selected".into()),
@@ -711,7 +790,24 @@ impl Maker {
         let mut y = 50.0;
         for _ in 0..r.range(1, 4) {
             let left = r.range(20, 500) as f32;
-            match r.below(8) {
+            match r.below(9) {
+                8 => {
+                    // Switches, the way settings pages show them
+                    let role = *r.pick(&["button", "button", "checkbox"]);
+                    for _ in 0..r.range(1, 6) {
+                        let mut name = capital(self.any(r, "TOGGLES"));
+                        if r.chance(0.2) {
+                            name = capital(&self.words(r, 1, 3));
+                        }
+                        if r.chance(0.15) {
+                            let section = format!("{name} & {}", self.noun(r));
+                            add(r, "listitem", section, left.min(120.0), y);
+                        }
+                        let on = *r.pick(&["button on", "button off"]);
+                        add(r, if role == "button" { on } else { role }, name, left + 400.0, y);
+                        y += r.range(30, 70) as f32;
+                    }
+                }
                 0 | 1 => {
                     let role = *r.pick(&["button", "button", "tab", "link", "menuitem"]);
                     let gap = r.range(40, 140) as f32;
@@ -790,11 +886,14 @@ impl Maker {
     }
 
     /// Picks a control and decides what to call it, or calls something that isn't there.
-    fn aim(&self, r: &mut Rng, controls: &[Control], fill: bool, texts: bool) -> Aim {
+    fn aim(&self, r: &mut Rng, controls: &[Control], intent: &str) -> Aim {
+        let (fill, texts) = (FILLED.contains(&intent), ["READ", "CHECK"].contains(&intent));
+        let switch = SWITCHED.contains(&intent);
+        let flips = |c: &Control| c.states.iter().any(|s| s == "on" || s == "off");
         const EDITABLE: [&str; 3] = ["edit", "combobox", "spinner"];
         let usable: Vec<usize> = (0..controls.len())
             .filter(|i| (texts || controls[*i].role != "text") && !fill || EDITABLE.contains(&controls[*i].role.as_str()))
-            .filter(|i| !normal(&controls[*i].name).is_empty())
+            .filter(|i| !normal(&controls[*i].name).is_empty() && (!switch || flips(&controls[*i])))
             .collect();
         let named: Vec<String> = controls.iter().map(|c| normal(&c.name)).collect();
         // The controls a name fits, best kind of match only.
@@ -818,6 +917,7 @@ impl Maker {
             let i = *r.pick(if by_kind { &single } else { &usable });
             let c = &controls[i];
             let kinds: &[&'static str] = match c.role.as_str() {
+                "button" | "checkbox" if switch => &["switch", "toggle", "option", "setting"],
                 "button" => &["button", "button", "icon", "btn"],
                 "link" => &["link"],
                 "edit" => &["box", "field", "textbox", "box"],
@@ -1014,7 +1114,7 @@ impl Maker {
         let intent = family.key.split(' ').next().unwrap();
         let aimable = AIMED.contains(&intent) && family.commands.len() == 1 && !family.commands[0].1.is_empty()
             && (family.key.contains(" control") || family.key.contains(" field"));
-        let aim = controls.filter(|_| aimable).map(|c| self.aim(r, c, FILLED.contains(&intent), ["READ", "CHECK"].contains(&intent)));
+        let aim = controls.filter(|_| aimable).map(|c| self.aim(r, c, intent));
         let mut template = r.pick(&family.templates).0;
         if let Some(want) = hinglish {
             // Keep a sentence in one language.
@@ -1098,6 +1198,10 @@ impl Maker {
                 "kind" => aim.as_ref().and_then(|a| a.kind).unwrap_or_else(|| r.pick(&["button", "link", "icon", "tab"])).into(),
                 "control" | "field" => aim.as_ref().map_or_else(|| {
                     let list = if family.key.starts_with("READ") { "LABELS" } else { "SWITCHES" };
+                    if family.key.starts_with("TURN") && r.chance(0.8) {
+                        let s = self.any(r, "TOGGLES");
+                        return recase(r, s);
+                    }
                     if family.key.starts_with("PICK") && r.chance(0.7) {
                         return self.any(r, "PICKERS").into();
                     }
@@ -1195,7 +1299,8 @@ impl Maker {
         let aimed = |r: &mut Rng| {
             let keys = ["CLICK control", "CLICK control", "CLICK control", "CLICK control", "DOUBLE control", "RIGHT control",
                         "SHOW control", "SHOW control", "FILL field value", "FILL field value", "READ control",
-                        "READ control", "CHECK control", "CHECK control", "CLICK_UNTIL control until", "CLICK_WHILE control", "PICK field option"];
+                        "READ control", "CHECK control", "CHECK control", "CLICK_UNTIL control until", "CLICK_WHILE control", "PICK field option",
+                        "TURN_ON control", "TURN_OFF control", "TURN_ON control", "TURN_OFF control", "DRAG control dest"];
             self.family(r.pick(&keys))
         };
         let many = [1, 2, 3, 4][r.weighted(&[0.66, 0.24, 0.08, 0.02])];

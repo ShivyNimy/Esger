@@ -194,3 +194,39 @@ pick {option} in the {control} {kind}
 set the {control} {kind} to {option}
 select {option} from the {ord} {control} dropdown
 set the {ord} {control} dropdown to {option}
+[TURN_ON]
+turn on the {control}
+turn on the {control} {kind}
+turn the {control} {kind} on
+switch on the {control}
+switch the {control} on
+enable the {control}
+enable the {control} {kind}
+turn on the {ord} {control}
+switch on the {ord} {control}
+enable the {ord} {control}
+turn on the {control} at the {place}
+turn on the {place} {control}
+[TURN_OFF]
+turn off the {control}
+turn off the {control} {kind}
+turn the {control} {kind} off
+switch off the {control}
+switch the {control} off
+disable the {control}
+disable the {control} {kind}
+turn off the {ord} {control}
+switch off the {ord} {control}
+disable the {ord} {control}
+turn off the {control} at the {place}
+turn off the {place} {control}
+[DRAG]
+drag the {control} to {dest}
+drag the {control} into {dest}
+drag the {control} {kind} into {dest}
+drag the {control} {kind} onto {dest}
+drag the {ord} {control} to {dest}
+drag the {ord} {control} onto the {dest}
+drag the {control} at the {place} to {dest}
+drop the {control} into the {dest} folder
+move the {control} {kind} to {dest} by dragging it
