@@ -13,7 +13,7 @@ pub const SPANS: &[(&str, usize, usize)] = &[
     ("CLICK", 0, 1), ("DOUBLE", 0, 1), ("RIGHT", 0, 1), ("SCROLL_TO", 1, 1), ("KEYS", 1, 1), ("FIND", 1, 1),
     ("CALC", 1, 1), ("SHOW", 1, 1), ("NEW_FOLDER", 1, 1), ("RENAME", 1, 1),
     ("CLICK_ALL", 1, 1), ("CLICK_UNTIL", 2, 2), ("CLICK_WHILE", 1, 1), ("WAIT_FOR", 1, 1), ("WAIT_GONE", 1, 1),
-    ("WAIT", 1, 1), ("READ", 1, 1), ("CHECK", 1, 1), ("HOW_MANY", 1, 1),
+    ("WAIT", 1, 1), ("READ", 1, 1), ("CHECK", 1, 1), ("HOW_MANY", 1, 1), ("PICK", 2, 2),
 ];
 pub const PLAIN: &[&str] = &["SAVE", "SCROLL_DOWN", "SCROLL_UP", "TIME", "DATE", "TICK_ALL", "UNTICK_ALL", "DESCRIBE", "READ_PAGE", "AGAIN"];
 /// (name, keys, what to tell the user)
@@ -58,7 +58,9 @@ const COUNTED: &[&str] = &[
 ];
 /// Commands whose first piece names a control, which may be on the screen.
 pub const AIMED: &[&str] =
-    &["CLICK", "DOUBLE", "RIGHT", "SHOW", "FILL", "CLICK_UNTIL", "CLICK_WHILE", "READ", "CHECK"];
+    &["CLICK", "DOUBLE", "RIGHT", "SHOW", "FILL", "CLICK_UNTIL", "CLICK_WHILE", "READ", "CHECK", "PICK"];
+/// Those that need something to type or choose in.
+pub const FILLED: &[&str] = &["FILL", "PICK"];
 /// Commands about every control that fits a name.
 pub const GROUPED: &[&str] = &["CLICK_ALL", "HOW_MANY"];
 

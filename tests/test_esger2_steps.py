@@ -155,3 +155,68 @@ async def test_small_changes_count_too(ask):
     desk = Pages([("text", "Step 0", (), ""), button("Next")], turn)
     await ask(desk, "keep clicking next until you see finish")
     assert desk.clicked() == ["Next"] * 20
+
+
+async def test_it_scrolls_down_to_what_is_not_on_the_screen_yet(ask):
+    rows = [button(f"Row {i}") for i in range(4)]
+    desk = Pages(rows)
+    scrolled = []
+
+    def scroll(dx, dy, cancel):
+        scrolled.append(dy)
+        if len(scrolled) == 3:
+            desk.rows = [*rows[2:], button("Refund policy")]
+        elif len(scrolled) < 3:
+            desk.rows = [button(f"Row {i + len(scrolled)}") for i in range(4)]
+
+    desk.scroll = scroll
+    _, said = await ask(desk, "click refund policy")
+    assert desk.clicked() == ["Refund policy"], said
+
+
+async def test_what_is_nowhere_on_the_page_is_reported(ask):
+    desk = Pages([button("Home")])
+    _, said = await ask(desk, "click refund policy")
+    assert desk.clicked() == [] and "couldn't find" in said
+
+
+async def test_it_does_not_undo_a_tick(ask):
+    desk = Pages([("checkbox", "Newsletter", ("on",), ""), ("checkbox", "Offers", ("off",), "")])
+    _, said = await ask(desk, "tick newsletter")
+    assert desk.clicked() == [] and "already" in said
+    await ask(desk, "untick newsletter")
+    await ask(desk, "tick offers")
+    assert desk.clicked() == ["Newsletter", "Offers"]
+
+
+async def test_it_chooses_from_a_dropdown(ask):
+    closed = [("combobox", "Country", (), "India"), button("Continue")]
+
+    def pick(desk, row):
+        name = desk.rows[row][1]
+        if name == "Country":
+            desk.rows = [*closed, *[("listitem", n, (), "") for n in ("India", "Nepal", "Kenya")]]
+        elif name in ("India", "Nepal", "Kenya"):
+            desk.rows = [("combobox", "Country", (), name), button("Continue")]
+
+    desk = Pages(closed, pick)
+    await ask(desk, "choose nepal from the country dropdown and click continue")
+    assert desk.clicked() == ["Country", "Nepal", "Continue"]
+    assert desk.rows[0][3] == "Nepal"
+
+
+async def test_it_goes_through_menus(ask):
+    def menu(desk, row):
+        if desk.rows[row][1] == "File":
+            desk.rows = [("menuitem", "File", (), ""), ("menuitem", "Export", (), ""), ("menuitem", "Print", (), "")]
+
+    desk = Pages([("menuitem", "File", (), ""), ("menuitem", "Edit", (), "")], menu)
+    await ask(desk, "click file then export")
+    assert desk.clicked() == ["File", "Export"]
+
+
+async def test_it_knows_what_it_means(ask):
+    desk = Pages([button("Home"), button("Print"), button("Close")])
+    assert "Print" in (await ask(desk, "is there a print button"))[1]
+    await ask(desk, "click it")
+    assert desk.clicked() == ["Print"]

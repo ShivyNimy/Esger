@@ -38,8 +38,10 @@ const ROLE_WORDS: &[(&str, &[&str])] = &[
     ("radio", &["radio"]), ("file", &["listitem", "treeitem"]), ("folder", &["listitem", "treeitem"]),
     ("item", &["listitem", "menuitem", "treeitem"]), ("row", &["listitem", "cell"]), ("cell", &["cell"]),
     ("slider", &["slider"]), ("image", &["image"]), ("picture", &["image"]), ("photo", &["image", "listitem"]),
-    ("email", &["listitem"]), ("message", &["listitem"]), ("video", &["link", "listitem"]),
+    ("email", &["listitem"]), ("mail", &["listitem"]), ("chat", &["listitem"]), ("message", &["listitem"]), ("video", &["link", "listitem"]),
 ];
+/// What joins a kind of control to words that are on it.
+const LINKS: &[&str] = &["from", "about", "called", "named", "saying", "says", "with", "labelled", "titled"];
 pub const STATIC: usize = 11;
 pub const PAIR: usize = 26;
 
@@ -281,7 +283,12 @@ pub fn compare_all(
     // What kind of control they said it was: "the Save *button*", or just "the checkbox".
     let kind = words.iter().map(|w| roles_for(w)).find(|r| !r.is_empty()).filter(|_| words.len() == 1).unwrap_or(&[]);
     let after = request[end..].split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).take(2);
-    let asked: HashSet<&str> = after.flat_map(|w| roles_for(&w.to_lowercase())).chain(kind).copied().collect();
+    // "the email from Sunita", "the button called Go"
+    let before = normal(&request[..start]);
+    let before: Vec<&str> = before.split(' ').collect();
+    let linked = before.iter().rposition(|w| LINKS.contains(w)).filter(|i| *i > 0 && i + 3 > before.len());
+    let said = linked.map_or(&[][..], |i| roles_for(before[i - 1]));
+    let asked: HashSet<&str> = after.flat_map(|w| roles_for(&w.to_lowercase())).chain(kind).chain(said).copied().collect();
 
     let others = also_called(&called);
     let meant: Vec<u8> = seen.names.iter().map(|(name, ..)| means(name, &others)).collect();

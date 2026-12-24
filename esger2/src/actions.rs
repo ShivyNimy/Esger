@@ -8,7 +8,7 @@
 
 use crate::commands::{Command, AIMED, GROUPED, SETTINGS, SHORTCUTS};
 use crate::json::{text, Json};
-use crate::screen::{normal, Control, Screen};
+use crate::screen::{has_name, normal, Control, Screen};
 use std::hash::{Hash, Hasher};
 
 const SITES: &[(&str, &str)] = &[
@@ -45,11 +45,13 @@ pub const ASKS: &[(&str, &str, &str)] = &[
     ("GOOGLE", "What should I search for?", "search"),
     ("NAME", "What should I call the file?", "name"),
 ];
-const NOTE: &str = "# esger-2.1 next: ";
+const NOTE: &str = "# esger-2.2 next: ";
+/// What to look further down for, if the script fails because it isn't on the screen.
+const SEEK: &str = "# esger-2.2 seek: ";
 const HELP: &str = "Ask me things like: open notepad and write hello, save it as notes; search YouTube for lofi; volume up; \
     click the second Delete; open Wi-Fi settings; what is 15% of 2400; keep clicking next until you see finish; what's on my screen.";
-const WHO: &str = "I'm Esger-2.1, a small model made for Esger. I run on this PC, offline, and handle simple commands.";
-pub const CANT: &str = "Sorry, I can't do that one. I'm Esger-2.1, a small model for simple commands, like “open notepad and \
+const WHO: &str = "I'm Esger-2.2, a small model made for Esger. I run on this PC, offline, and handle simple commands.";
+pub const CANT: &str = "Sorry, I can't do that one. I'm Esger-2.2, a small model for simple commands, like “open notepad and \
     write hello”. For bigger jobs, choose another model in Settings.";
 pub const UNSURE: &str =
     "I'm not sure what you meant. Try saying it more simply, like “open chrome” or “search for train tickets”.";
@@ -378,6 +380,10 @@ impl Writer<'_> {
     }
 
     fn later(&mut self, commands: &[Command]) {
+        self.note(NOTE, commands);
+    }
+
+    fn note(&mut self, kind: &str, commands: &[Command]) {
         let next = commands.iter().map(|c| {
             let args = c.args.iter().map(|a| text(a.as_str())).collect();
             let at = c.at.map_or(Json::Null, |n| Json::Number(n as f64));
@@ -390,7 +396,7 @@ impl Writer<'_> {
         let plan = vec![("done".into(), done), ("next".into(), next), ("asked".into(), asked), ("about".into(), about),
             ("screen".into(), text(&fingerprint(self.screen)))];
         let plan = Json::Object(plan);
-        self.line(format!("{NOTE}{plan}"));
+        self.line(format!("{kind}{plan}"));
     }
 
     fn look_then(&mut self, first: Command, rest: &[Command]) {
@@ -476,6 +482,26 @@ impl Writer<'_> {
         self.line("look");
         self.ended = true;
         true
+    }
+
+    /// "Tick the news box" when it is ticked already: clicking it would do the opposite.
+    fn already_set(&mut self, c: &Command) -> bool {
+        const ON: [&str; 6] = ["tick", "check", "enable", "activate", "turn on", "switch on"];
+        const OFF: [&str; 9] =
+            ["untick", "uncheck", "disable", "deactivate", "deselect", "turn off", "switch off", "clear", "unselect"];
+        let Some(control) = c.control.and_then(|id| self.screen.find(id)) else { return false };
+        let state = ["on", "off"].into_iter().find(|s| control.states.iter().any(|t| t == s));
+        let request = self.origin.0.to_lowercase();
+        let before = c.args.first().and_then(|a| request.find(&a.to_lowercase())).map_or("", |i| &request[..i]);
+        // The last such word before the name
+        let place = |w: &&str| format!(" {before}").rfind(&format!(" {w} ")).map(|i| i + 1);
+        let on = ON.iter().filter_map(place).max();
+        let off = OFF.iter().filter_map(place).max();
+        let want = if on.is_none() && off.is_none() { return false } else if on > off { "on" } else { "off" };
+        if state == Some(want) {
+            self.done.push(format!("{} was {want} already", brief(&c.args[0])));
+        }
+        state == Some(want)
     }
 
     /// Commands that go by what is on the screen right now. False if this isn't one of them.
@@ -648,6 +674,14 @@ impl Writer<'_> {
                 return self.stop(&format!("I can see {n} that fit “{what}”. Tell me which, like “the second one” or “the last {what}”."));
             }
         }
+        if intent == "CLICK" && self.already_set(c) {
+            return;
+        }
+        let may_be_below = matches!(intent, "CLICK" | "DOUBLE" | "RIGHT" | "SHOW") && !c.args.is_empty();
+        if may_be_below && c.control.is_none() && c.tries <= PATIENCE + 1 && !self.screen.title.is_empty() {
+            let again = Command { tries: PATIENCE + 2, ..c.clone() };
+            self.note(SEEK, &[&[again], rest].concat());
+        }
         let arg = c.args.first().map_or("", |a| a.trim()).to_string();
         let shown = brief(&arg);
         if arg.is_empty() && intent != "NAME" && ASKS.iter().any(|a| a.0 == intent) {
@@ -704,6 +738,31 @@ impl Writer<'_> {
                     let value = c.args.get(1).map_or("", |v| v);
                     self.line(format!("fill {target} {}", quoted(value)));
                     self.done.push(format!("filled in {shown}"));
+                }
+                "PICK" => {
+                    let is = c.control.and_then(|id| self.screen.find(id)).map_or("", |c| c.value.as_str());
+                    if normal(is) == normal(&c.args[1]) {
+                        return self.done.push(format!("{shown} was {} already", brief(&c.args[1])));
+                    }
+                    self.line(format!("click {target}"));
+                    self.line("wait 0.3");
+                    self.look_then(Command::new("PICKED", &[&c.args[1], &arg]), rest);
+                }
+                "PICKED" => {
+                    let wanted = normal(&arg);
+                    let list = |c: &&Control| matches!(c.role.as_str(), "listitem" | "menuitem" | "radio" | "treeitem" | "cell" | "checkbox");
+                    let options: Vec<&Control> = self.screen.controls.iter().filter(list).collect();
+                    let whole = options.iter().find(|c| normal(&c.name) == wanted);
+                    let mut part = options.iter().filter(|c| has_name(&normal(&c.name), &wanted));
+                    match whole.or_else(|| part.next().filter(|_| part.next().is_none())) {
+                        Some(c) => self.line(format!("click {}", c.id)),
+                        None => {
+                            // Some lists don't tell what is in them, but all of them jump to what you type.
+                            self.line(format!("type {}", quoted(&arg)));
+                            self.line("press enter");
+                        }
+                    }
+                    self.done.push(format!("chose {shown} for {}", brief(&c.args[1])));
                 }
                 "SAVE" => {
                     self.line("press ctrl+s");
@@ -991,7 +1050,20 @@ pub fn write(commands: &[Command], screen: &Screen, before: Before) -> String {
 
 /// What an earlier script said was still to do, and what it had done by then.
 pub fn pending(script: &str) -> Pending {
-    let plan = script.lines().rev().find_map(|l| Json::parse(l.strip_prefix(NOTE)?));
+    noted(script, NOTE)
+}
+
+/// After a click that failed because there is no such control: scroll down to it, and go on from there.
+pub fn seek(news: &str, script: &str) -> Option<String> {
+    let failed = news.lines().find(|l| l.starts_with("FAILED ") && l.contains(": nothing called "))?;
+    let notes: Vec<&str> = script.lines().take_while(|l| !failed.starts_with(&format!("FAILED {l}: "))).collect();
+    let line = notes.iter().rev().find(|l| l.starts_with(SEEK))?;
+    let what = noted(line, SEEK).commands.first()?.args.first()?.clone();
+    Some(format!("scroll down until {}\n{NOTE}{}\nlook\n", quoted(what.trim()), &line[SEEK.len()..]))
+}
+
+fn noted(script: &str, kind: &str) -> Pending {
+    let plan = script.lines().rev().find_map(|l| Json::parse(l.strip_prefix(kind)?));
     let Some(plan) = plan else { return Default::default() };
     let next = plan.get("next").list().iter().filter_map(|c| {
         let [intent, args, count, at, tries] = c.list() else { return None };
@@ -1020,6 +1092,8 @@ pub fn explain(news: &str, script: &str) -> Option<String> {
             "Okay, I didn't do that.".into()
         } else if ran.starts_with("wait ") && error.contains("after 25 seconds") {
             return None; // still waiting; the note in the script says for how long
+        } else if error.contains("to the end without finding") {
+            format!("I couldn't find {what}, and it isn't further down either.")
         } else if error.starts_with("nothing called") {
             format!("I couldn't find {what} on the screen.")
         } else if error.contains("controls are called") {
@@ -1172,6 +1246,20 @@ mod tests {
         let boxes = screen("1 checkbox \"A\" [on] 5,5\n2 checkbox \"B\" [off] 5,9\n3 checkbox \"C\" [off, disabled] 5,20");
         assert_eq!(fresh(&[Command::new("TICK_ALL", &[])], &boxes), "click 2\ndone Ticked 1 box.\n");
         assert_eq!(fresh(&[Command::new("UNTICK_ALL", &[])], &boxes), "click 1\ndone Unticked 1 box.\n");
+    }
+
+    #[test]
+    fn it_scrolls_to_what_was_not_there() {
+        let s = screen("1 button \"Home\" 5,5");
+        let script = fresh(&[Command::new("CLICK", &["Terms"]), Command::new("COPY", &[])], &s);
+        assert_eq!(seek("What happened:\nAll of it ran.", &script), None);
+        let failed = "What happened:\nFAILED click \"Terms\": nothing called \"Terms\" appeared. Everything after it was skipped.";
+        let next = seek(failed, &script).unwrap();
+        assert!(next.starts_with("scroll down until \"Terms\"\n# ") && next.ends_with("\nlook\n"), "{next}");
+        let p = pending(&next);
+        assert_eq!([&p.commands[0].intent, &p.commands[1].intent], ["CLICK", "COPY"]);
+        // Only once: if it still isn't there, that is what it says.
+        assert_eq!(seek(failed, &go_on(&next, &s, "")), None);
     }
 
     #[test]

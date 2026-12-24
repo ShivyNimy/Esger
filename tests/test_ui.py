@@ -83,7 +83,7 @@ def make(qt, monkeypatch, tmp_path):
         desk = FakeDesktop()
         desk.input = SimpleNamespace(pointer="fast")
         monkeypatch.setattr(app_module, "open_desktop", lambda **kw: desk)
-        app = app_module.App(qt, settings or Settings(keys={"gemini": "k"}, resume_after=0.2, review_seconds=1))
+        app = app_module.App(qt, settings or Settings("gemini", {"gemini": "k"}, resume_after=0.2, review_seconds=1))
         app.agent.brain = FakeBrain(*replies)
         app.desk = desk
         app.ends = []  # how each request ended, once the windows know about it
@@ -225,7 +225,7 @@ def test_without_a_key_the_settings_open_and_the_request_is_kept(make, tmp_path)
 
 def test_settings_remember_each_providers_key(qt):
     tried = []
-    window = SettingsWindow(Settings(), lambda settings, report: (tried.append(settings), report(False, "No.")))
+    window = SettingsWindow(Settings("gemini"), lambda settings, report: (tried.append(settings), report(False, "No.")))
     window.show()
     window._try()
     assert not tried and "key" in window.result.text()

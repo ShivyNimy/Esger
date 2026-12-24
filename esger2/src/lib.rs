@@ -1,4 +1,4 @@
-//! Esger-2.1: a small model that turns a request and a list of on-screen controls into actions.
+//! Esger-2.2: a small model that turns a request and a list of on-screen controls into actions.
 //! Everything is here, in plain Rust with no dependencies: the data, the training, and the running.
 
 pub mod actions;

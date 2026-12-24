@@ -1,0 +1,51 @@
+# Held-out requests, written before Esger-2.2 was made and never used to tune it: request, commands, context.
+write the match starts at 7 pm on sunday	TYPE|the match starts at 7 pm on sunday
+type my flight was moved to 9 am	TYPE|my flight was moved to 9 am
+write "it's raining, so I'll stay home"	TYPE|it's raining, so I'll stay home
+type 'we don't need the van'	TYPE|we don't need the van
+type I left the keys in the kitchen drawer	TYPE|I left the keys in the kitchen drawer
+write sorry I'm late, the bus broke down	TYPE|sorry I'm late, the bus broke down
+write open the gate at 6	TYPE|open the gate at 6
+open wordpad and write rent is due on the 5th	OPEN|wordpad ; TYPE|rent is due on the 5th
+holiday budget draft.docx	NAME|holiday budget draft.docx	name
+june rent receipt.pdf	NAME|june rent receipt.pdf	name
+save it as rohan school fees	SAVE_AS|rohan school fees
+rename it to trip plan two	RENAME|trip plan two
+choose Canada from the country dropdown	PICK|country|Canada
+pick 1080p in the quality menu	PICK|quality|1080p
+select Hindi from the language list	PICK|language|Hindi
+set the country dropdown to Nepal and click continue	PICK|country|Nepal ; CLICK|continue
+in the size dropdown choose large	PICK|size|large
+click file then print	CLICK|file ; CLICK|print
+click file, then save as, then browse	CLICK|file ; CLICK|save as ; CLICK|browse
+press tools and then options	CLICK|tools ; CLICK|options
+click on view and then zoom	CLICK|view ; CLICK|zoom
+put Meera in the first name box and Joshi in the last name box	FILL|first name|Meera ; FILL|last name|Joshi
+fill name with Kabir, city with Pune and click submit	FILL|name|Kabir ; FILL|city|Pune ; CLICK|submit
+enter 400 in quantity and press enter	FILL|quantity|400 ; ENTER
+change the title to Weekly report	FILL|title|Weekly report
+change the city to Nagpur	FILL|city|Nagpur
+click cancel	CLICK|cancel
+hit ok	CLICK|ok
+press ok	CLICK|ok
+click yes	CLICK|yes
+choose light theme	CLICK|light theme
+select compact view	CLICK|compact view
+open calculator then go back to chrome	OPEN|calculator ; FOCUS|chrome
+search for cheap flights to goa and open the first result	GOOGLE|cheap flights to goa ; CLICK|result
+open youtube, wait for sign in to appear and click it	OPEN|youtube ; WAIT_FOR|sign in ; CLICK|sign in
+scroll down till you see refund policy	SCROLL_TO|refund policy
+keep scrolling until you find contact details	SCROLL_TO|contact details
+scroll down twice and click load more	SCROLL_DOWN|x2 ; CLICK|load more
+copy this, open notepad and paste it	COPY ; OPEN|notepad ; PASTE
+select everything and make it bold	SELECT_ALL ; BOLD
+close this tab and go to the next one	CLOSE_TAB ; NEXT_TAB
+untick everything then tick newsletter	UNTICK_ALL ; CLICK|newsletter
+what does the balance say	READ|balance
+how many tabs are open	HOW_MANY|tabs
+is the volume muted	CHECK|volume
+turn it up a bit	VOLUME_UP
+what's 18% of 650	CALC|18% of 650
+who wrote the ramayana	GOOGLE|who wrote the ramayana
+write me a cover letter for a bank job	UNSUPPORTED
+figure out which of these is cheapest and buy it	UNSUPPORTED

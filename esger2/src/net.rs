@@ -4,7 +4,7 @@
 //! Sizes are small on purpose. The whole model fits in a processor's own cache, and a request takes
 //! a fraction of a millisecond on one core.
 
-use crate::commands::{AIMED, BOS, Command, EOS, GROUPED, MAX_OUTPUT, SPAN, vocab};
+use crate::commands::{AIMED, BOS, Command, EOS, FILLED, GROUPED, MAX_OUTPUT, SPAN, vocab};
 use crate::kernel::{axpy, dot, hard_swish, matmul, norm_row, softmax, view, View};
 use crate::screen::{compare_all, see, Screen, PAIR, ROLE_ROWS, STATIC};
 use crate::text::{encode, Encoded, BUCKETS, MAX_TOKENS, SHAPES, SPECIALS};
@@ -378,7 +378,7 @@ impl Model {
 
     /// The model that ships inside this program.
     pub fn built_in() -> Model {
-        Model::from_bytes(include_bytes!("../esger-2.1.bin")).expect("the built-in weights are damaged")
+        Model::from_bytes(include_bytes!("../esger-2.2.bin")).expect("the built-in weights are damaged")
     }
 
     pub fn from_bytes(data: &[u8]) -> Result<Model, String> {
@@ -521,7 +521,7 @@ impl Model {
                 let (intent, grouped) = (command.intent.as_str(), GROUPED.contains(&command.intent.as_str()));
                 if spans == 0 && !screen.controls.is_empty() && (grouped || AIMED.contains(&intent)) {
                     let look = look.get_or_insert_with(|| self.see(screen));
-                    let fill = command.intent == "FILL";
+                    let fill = FILLED.contains(&command.intent.as_str());
                     let (pairs, fits) = compare_all(&look.seen, &screen.controls, request, from, to, fill);
                     command.fits = fits.iter().map(|i| screen.controls[*i].id).collect();
                     let wanted = [&both[..], &read[end * D..][..D]].concat();

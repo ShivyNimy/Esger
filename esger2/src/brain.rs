@@ -1,9 +1,9 @@
 //! One turn of Esger's conversation: what was asked and what is on screen in, a script out.
 
 use crate::actions::{self, Before, ASKS};
-use crate::commands::Command;
+use crate::commands::{Command, AIMED};
 use crate::json::Json;
-use crate::net::Model;
+use crate::net::{Model, Understood};
 use crate::screen::Screen;
 
 /// Below this, saying so is better than guessing.
@@ -46,6 +46,9 @@ pub fn reply(model: &Model, turn: &Turn) -> String {
         (Some((a, _)), Some((_, b))) => format!("{a}{b}"),
         _ => turn.news.clone(),
     };
+    if let Some(script) = actions::seek(&news, &turn.before) {
+        return script;
+    }
     if let Some(problem) = actions::explain(&news, &turn.before) {
         return format!("done {problem}\n");
     }
@@ -69,6 +72,17 @@ pub fn reply(model: &Model, turn: &Turn) -> String {
     actions::write(&p.commands, &screen, Before { done: p.done, asked: &p.asked, about: &p.about, news: &turn.news, looked: &p.looked })
 }
 
+/// "Click it": something that an earlier request named.
+fn refers_back(text: &str, c: &Command) -> bool {
+    const WORDS: [&str; 5] = ["it", "that", "that one", "this", "this one"];
+    let pointed = ["CLICK", "DOUBLE", "RIGHT", "SHOW"].contains(&c.intent.as_str());
+    let text = crate::screen::normal(text);
+    pointed && match c.args.first() {
+        Some(a) => WORDS.contains(&crate::screen::normal(a).as_str()),
+        None => text.split(' ').any(|w| ["it", "that", "this"].contains(&w)),
+    }
+}
+
 fn request(model: &Model, turn: &Turn, screen: &Screen) -> String {
     let (mut text, before) = (turn.asked.as_str(), turn.before.as_str());
     if !text.bytes().any(|b| b.is_ascii_alphanumeric()) {
@@ -90,6 +104,18 @@ fn request(model: &Model, turn: &Turn, screen: &Screen) -> String {
             let Some((asked, mut u)) = last else { return "done There's nothing to repeat yet.\n".into() };
             u.commands = vec![u.commands; count].concat();
             (text, context, understood) = (asked, "none", u);
+        } else if about.is_none() && refers_back(text, &understood.commands[0]) {
+            // "Is there a print button?" "Click it."
+            let intent = intent.clone();
+            let last = turn.earlier.iter().rev().take(4).find_map(|e| {
+                let u = model.understand(e, "none", screen);
+                let c = u.commands.iter().rev().find(|c| AIMED.contains(&c.intent.as_str()) && !c.args.is_empty())?;
+                (u.sure >= SURE).then(|| (e, Command { intent: intent.clone(), args: c.args[..1].to_vec(), ..c.clone() }))
+            });
+            if let Some((asked, c)) = last {
+                (text, context) = (asked, "none");
+                understood = Understood { commands: vec![c], sure: 1.0 };
+            }
         }
     }
     if let Some((intent @ ("DOUBLE" | "RIGHT"), ..)) = about {

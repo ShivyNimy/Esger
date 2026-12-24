@@ -2,7 +2,7 @@
 //! request means. Every name, text, file, search and screen is made up on the spot, so the network
 //! learns to read the words around them and point at them, not to memorise them.
 
-use crate::commands::{vocab, AIMED};
+use crate::commands::{vocab, AIMED, FILLED};
 use crate::screen::{also_called, concepts, has_name, means, normal, roles_for, Concept, Control};
 use std::collections::HashMap;
 
@@ -127,6 +127,11 @@ macro_rules! one_of {
         let i = $r.below(options.len());
         options[i]($r)
     }};
+}
+
+/// Now and then, a box is called what a list is usually called.
+fn family_free(r: &mut Rng) -> bool {
+    r.chance(0.2)
 }
 
 fn capital(s: &str) -> String {
@@ -331,6 +336,9 @@ impl Maker {
     }
 
     fn sentence(&self, r: &mut Rng) -> String {
+        if r.chance(0.35) {
+            return self.message(r);
+        }
         let (n, m, v, who) = (self.noun(r), self.noun(r), self.any(r, "VERBS"), self.name(r));
         let a = self.any(r, "ADJECTIVES");
         let at = format!("{}:{}", r.range(1, 12), r.pick(&["00", "15", "30", "45"]));
@@ -374,6 +382,59 @@ impl Maker {
         s
     }
 
+    /// What people really write to each other: times, places and short forms, which all look like something to do.
+    fn message(&self, r: &mut Rng) -> String {
+        const DAYS: [&str; 9] = ["monday", "Tuesday", "wednesday", "Friday", "saturday", "Sunday", "today", "tomorrow", "tonight"];
+        let who = |r: &mut Rng| match r.below(9) {
+            0 => self.name(r),
+            1 => format!("our {}", self.noun(r)),
+            2 | 3 => format!("the {}", self.noun(r)),
+            4 | 5 => format!("my {}", self.noun(r)),
+            6 => format!("The {}", self.noun(r)),
+            7 => format!("the {} {}", self.any(r, "ADJECTIVES"), self.noun(r)),
+            _ => format!("{}'s {}", self.name(r), self.noun(r)),
+        };
+        let time = |r: &mut Rng| {
+            let hour = r.range(1, 12);
+            one_of!(r,
+                |r: &mut Rng| format!("{hour} {}", r.pick(&["am", "pm"])), |r: &mut Rng| format!("{hour}{}", r.pick(&["am", "pm"])),
+                |r: &mut Rng| format!("{hour}:{} {}", r.pick(&["15", "30", "45"]), r.pick(&["am", "pm"])), |_: &mut Rng| hour.to_string(),
+                |r: &mut Rng| r.pick(&["noon", "night", "lunch"]).to_string(),
+            )
+        };
+        let end = |r: &mut Rng| {
+            one_of!(r,
+                |r: &mut Rng| format!("at {}", time(r)), |r: &mut Rng| format!("on {}", r.pick(&DAYS[..6])),
+                |r: &mut Rng| format!("at {} on {}", time(r), r.pick(&DAYS[..6])), |r: &mut Rng| r.pick(&DAYS[6..]).to_string(),
+                |r: &mut Rng| format!("on the {}th", r.range(4, 20)), |r: &mut Rng| format!("in the {}", self.noun(r)),
+                |r: &mut Rng| format!("in the {} {}", self.noun(r), self.noun(r)), |r: &mut Rng| format!("on the {}", self.noun(r)),
+                |r: &mut Rng| format!("in {}", self.city(r)), |r: &mut Rng| format!("by {}", time(r)), |_: &mut Rng| String::new(),
+                |r: &mut Rng| format!("before {}", time(r)), |r: &mut Rng| format!("from {} to {}", time(r), time(r)),
+            )
+        };
+        let s = one_of!(r,
+            |r: &mut Rng| format!("{} {} {}", who(r), r.pick(&["starts", "ends", "opens", "closes", "leaves", "is", "begins", "is due"]), end(r)),
+            |r: &mut Rng| {
+                let done = r.pick(&["moved", "shifted", "postponed", "changed", "delayed", "pushed"]);
+                format!("{} {} {done} to {}", who(r), r.pick(&["is", "was", "has been", "got"]), time(r))
+            },
+            |r: &mut Rng| format!("I {} {} {}", r.pick(&["left", "put", "kept", "found", "lost", "saw", "need", "bought"]), who(r), end(r)),
+            |r: &mut Rng| {
+                let start = r.pick(&["I'll", "we'll", "I'm going to", "we can't", "I can't", "we don't", "I didn't", "you don't have to", "let's", "she'll", "he won't"]);
+                format!("{start} {} {} {}", self.any(r, "VERBS"), who(r), end(r))
+            },
+            |r: &mut Rng| format!("{} {}, {} {}", r.pick(&["sorry", "Sorry", "hey", "Hi"]), r.pick(&["I'm late", "I missed your call", "I forgot", "for the delay"]), who(r), end(r)),
+            |r: &mut Rng| format!("it's {}, so I'll {} {}", self.any(r, "ADJECTIVES"), self.any(r, "VERBS"), end(r)),
+            |r: &mut Rng| format!("{} {} {}", self.any(r, "VERBS"), who(r), end(r)),
+            |r: &mut Rng| format!("{} isn't {} yet", who(r), self.any(r, "DONE")),
+            |r: &mut Rng| format!("{} {} and {} {}", who(r), self.any(r, "DONE"), who(r), end(r)),
+            |r: &mut Rng| format!("don't {} {} {}", self.any(r, "VERBS"), who(r), end(r)),
+            |r: &mut Rng| format!("{}, can you {} {} {}?", self.name(r), self.any(r, "VERBS"), who(r), end(r)),
+            |r: &mut Rng| format!("what time does {} start?", who(r)),
+        );
+        s.trim_end().to_string()
+    }
+
     fn filename(&self, r: &mut Rng) -> String {
         let n = self.noun(r);
         let s = one_of!(r,
@@ -382,6 +443,9 @@ impl Maker {
             |r: &mut Rng| self.name(r), |_: &mut Rng| "notes".into(), |_: &mut Rng| "todo list".into(),
             |_: &mut Rng| "untitled".into(), |r: &mut Rng| pseudo(r), |r: &mut Rng| format!("{n} {}", r.range(1, 2030)),
             |_: &mut Rng| format!("my {n}"),
+            |r: &mut Rng| format!("{} {n}", self.any(r, "MONTHS")), |r: &mut Rng| format!("{} {n} {}", self.any(r, "MONTHS"), self.noun(r)),
+            |r: &mut Rng| format!("{n} {} {}", self.noun(r), self.noun(r)), |r: &mut Rng| format!("{} {n} {}", self.name(r), self.noun(r)),
+            |r: &mut Rng| format!("{n} {} {}", self.noun(r), r.pick(&["two", "draft", "copy", "final", "new", "v2", "backup"])),
         );
         let s = recase(r, &s);
         if r.chance(0.4) { format!("{s}.{}", self.any(r, "EXTENSIONS")) } else { s }
@@ -420,7 +484,8 @@ impl Maker {
         let s = one_of!(r,
             |_: &mut Rng| n.clone(), |r: &mut Rng| format!("{} {n}", self.any(r, "VERBS")),
             |r: &mut Rng| format!("{} {n}", self.any(r, "ADJECTIVES")), |r: &mut Rng| self.name(r), |r: &mut Rng| pseudo(r),
-            |r: &mut Rng| format!("{n} {}", r.range(1, 20)), |r: &mut Rng| self.a_file(r), |r: &mut Rng| self.words(r, 2, 3),
+            |r: &mut Rng| format!("{n} {}", r.range(1, 20)), |r: &mut Rng| self.a_file(r),
+            |r: &mut Rng| format!("{} {}", self.any(r, "ADJECTIVES"), r.pick(&["theme", "mode", "view", "plan", "size", "version", "layout"])), |r: &mut Rng| self.words(r, 2, 3),
         );
         if r.chance(0.6) { recase(r, &s) } else { capital(&s) }
     }
@@ -433,6 +498,7 @@ impl Maker {
             |r: &mut Rng| r.range(1, 999_999).to_string(), |r: &mut Rng| self.sentence(r),
             |r: &mut Rng| format!("{}/{}/{}", r.range(1, 28), r.range(1, 12), r.range(1970, 2030)),
             |r: &mut Rng| format!("{} {} Road, {}", r.range(1, 200), capital(&self.noun(r)), self.city(r)),
+            |r: &mut Rng| capital(&self.words(r, 1, 3)), |r: &mut Rng| self.path(r), |r: &mut Rng| r.range(1, 99).to_string(),
             |r: &mut Rng| self.words(r, 1, 4), |r: &mut Rng| format!("{}{}", pseudo(r).to_uppercase(), r.range(1, 99)),
         )
     }
@@ -557,6 +623,7 @@ impl Maker {
             "path" => self.path(r),
             "file" => self.a_file(r),
             "control" => self.control(r),
+            "field" if family_free(r) => { let s = self.any(r, "PICKERS"); recase(r, s) }
             "field" => if r.chance(0.15) { let n = self.noun(r); recase(r, &n) } else { cased(r, "FIELDS") },
             "value" => self.value(r),
             "expr" => self.expr(r),
@@ -587,6 +654,11 @@ impl Maker {
                     |r: &mut Rng| format!("{}{}", r.range(2, 60), r.pick(&["s", "sec", " s"])),
                 )
             }
+            "then" | "last" => self.control(r),
+            "field2" => self.fill(r, "field"),
+            "value2" => self.fill(r, "value"),
+            "option" => if r.chance(0.7) { cased(r, "OPTIONS") } else { let s = self.words(r, 1, 3); recase(r, &s) },
+            "dialog" => listed(r, "DIALOG"),
             "send" => { let s = *r.pick(&["send", "send", "submit", "post"]); recase(r, s) }
             // Slots that only make "can't do this" requests varied; nothing points at them.
             "name" => self.name(r),
@@ -941,8 +1013,8 @@ impl Maker {
     fn phrase(&self, r: &mut Rng, family: &Family, hinglish: Option<bool>, controls: Option<&[Control]>) -> (String, Vec<Said>, &'static str) {
         let intent = family.key.split(' ').next().unwrap();
         let aimable = AIMED.contains(&intent) && family.commands.len() == 1 && !family.commands[0].1.is_empty()
-            && !family.key.contains("send") && !family.key.contains("file");
-        let aim = controls.filter(|_| aimable).map(|c| self.aim(r, c, intent == "FILL", ["READ", "CHECK"].contains(&intent)));
+            && (family.key.contains(" control") || family.key.contains(" field"));
+        let aim = controls.filter(|_| aimable).map(|c| self.aim(r, c, FILLED.contains(&intent), ["READ", "CHECK"].contains(&intent)));
         let mut template = r.pick(&family.templates).0;
         if let Some(want) = hinglish {
             // Keep a sentence in one language.
@@ -980,9 +1052,9 @@ impl Maker {
                     .collect();
                 if !fits.is_empty() {
                     template = r.pick(&fits);
-                } else if let (Some(place), "FILL") = (aim.as_ref().and_then(|a| a.place), intent) {
+                } else if let (Some(place), "FILL" | "PICK") = (aim.as_ref().and_then(|a| a.place), intent) {
                     // "the top email box" works like an ordinal here.
-                    let t = *r.pick(&self.aimed["FILL"]);
+                    let t = *r.pick(&self.aimed[intent].iter().copied().filter(|t| t.contains("{ord}")).collect::<Words>());
                     return self.write(r, family, t, aim, Some(place));
                 }
             }
@@ -1026,13 +1098,18 @@ impl Maker {
                 "kind" => aim.as_ref().and_then(|a| a.kind).unwrap_or_else(|| r.pick(&["button", "link", "icon", "tab"])).into(),
                 "control" | "field" => aim.as_ref().map_or_else(|| {
                     let list = if family.key.starts_with("READ") { "LABELS" } else { "SWITCHES" };
+                    if family.key.starts_with("PICK") && r.chance(0.7) {
+                        return self.any(r, "PICKERS").into();
+                    }
                     let own = ["READ control", "CHECK control"].contains(&family.key) && r.chance(0.5);
                     if own { self.any(r, list).into() } else { self.fill(r, slot) }
                 }, |a| a.called.clone()),
                 _ => self.fill(r, slot),
             };
+            let plain = !text.contains('\''); // or a single quote would seem to end there
             let quotes = if QUOTABLE.contains(&slot) && r.chance(0.07) {
-                *r.pick(&[("\"", "\""), ("'", "'"), ("“", "”")])
+                let q = *r.pick(&[("\"", "\""), ("'", "'"), ("“", "”")]);
+                if plain || q.0 != "'" { q } else { ("\"", "\"") }
             } else {
                 ("", "")
             };
@@ -1118,7 +1195,7 @@ impl Maker {
         let aimed = |r: &mut Rng| {
             let keys = ["CLICK control", "CLICK control", "CLICK control", "CLICK control", "DOUBLE control", "RIGHT control",
                         "SHOW control", "SHOW control", "FILL field value", "FILL field value", "READ control",
-                        "READ control", "CHECK control", "CHECK control", "CLICK_UNTIL control until", "CLICK_WHILE control"];
+                        "READ control", "CHECK control", "CHECK control", "CLICK_UNTIL control until", "CLICK_WHILE control", "PICK field option"];
             self.family(r.pick(&keys))
         };
         let many = [1, 2, 3, 4][r.weighted(&[0.66, 0.24, 0.08, 0.02])];
@@ -1168,7 +1245,9 @@ impl Maker {
             text = format!("{before}{text}");
         }
         shift(said, before.len(), &mut moved);
-        if noisy && !FREE.contains(&last) && r.chance(0.12) {
+        // "click ok" is about the OK button.
+        let bare = moved.last().is_some_and(|s| s.spans.is_empty() && AIMED.contains(&vocab().words[s.intent].as_str()));
+        if noisy && !bare && !FREE.contains(&last) && r.chance(0.12) {
             text += self.any(r, "SUFFIXES");
         }
         if !FREE.contains(&last) && r.chance(0.1) {

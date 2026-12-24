@@ -3,7 +3,7 @@
 pip install -e . pyinstaller
 python tools/build.py
 
-Esger-2.1 is included if Rust is installed.
+Esger-2.2 is included if Rust is installed.
 """
 
 import os
@@ -32,9 +32,9 @@ def draw_icon(path: Path) -> None:
 
 
 def build_esger2() -> list[str]:
-    """Esger-2.1 is a Rust program of its own, which the app starts."""
+    """Esger-2.2 is a Rust program of its own, which the app starts."""
     if not shutil.which("cargo"):
-        print("Rust isn't installed (rustup.rs), so this app comes without Esger-2.1.")
+        print("Rust isn't installed (rustup.rs), so this app comes without Esger-2.2.")
         return []
     subprocess.run(["cargo", "build", "--release"], cwd=ROOT / "esger2", check=True)
     from esger.brains.esger2 import PLACES

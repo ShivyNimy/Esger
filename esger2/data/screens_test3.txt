@@ -1,0 +1,81 @@
+# A third set of held-out screens, written before Esger-2.2 was made and never used to tune it.
+@ mail
+Active window: "Inbox - Mail" (mail.exe)
+Controls:
+1 button "New mail" 80,40
+2 button "Reply" 200,40
+3 button "Forward" 280,40
+4 button "Delete" 360,40
+5 edit "Search mail" 700,40
+10 listitem "Meera Nair Lunch on Friday? Are you free around one" 300,120
+11 listitem "Bank of India Your statement for November is ready" 300,180
+12 listitem "Kabir Site photos attached, please check" 300,240
+13 listitem "Meera Nair Tickets booked for the show" 300,300
+20 button "OK" 1200,700
+21 button "Maximize" 1340,10
+22 button "Close" 1380,10
+? open the email from Kabir	CLICK	12
+? click on the message about tickets	CLICK	13
+? open the mail that says statement	CLICK	11
+? right click the email from bank of india	RIGHT	11
+? open the first email from meera	CLICK	10
+? click ok	CLICK	20
+? hit forward	CLICK	3
+? close this message	CLOSE_WINDOW	none
+? is there an archive button	CHECK	none
+? how many buttons are there	HOW_MANY	1,2,3,4,20,21,22
+@ checkout
+Active window: "Your order - Shop" (chrome.exe)
+Controls:
+1 edit "Full name" 300,100
+2 edit "Street address" 300,150
+3 edit "City" 300,200 = "Agra"
+4 combobox "State" 300,250 = "Uttar Pradesh"
+5 combobox "Delivery slot" 300,300 = "Morning"
+6 radio "Cash on delivery" [selected] 300,360
+7 radio "Card" 300,400
+8 checkbox "Gift wrap this order" [off] 300,450
+9 text "Order total" 700,200
+10 text "₹1,240" 800,200
+11 button "Remove" 900,300
+12 text "Steel bottle" 700,300
+13 button "Remove" 900,350
+14 text "Desk lamp" 700,350
+15 button "Continue to payment" 800,600
+? change the city to Mathura	FILL	3
+? choose evening from the delivery slot dropdown	PICK	5
+? set state to Bihar	FILL	4
+? select card	CLICK	7
+? tick gift wrap	CLICK	8
+? what does the order total say	READ	9
+? is gift wrap ticked	CHECK	8
+? click the second remove	CLICK	13
+? remove everything by clicking all the remove buttons	CLICK_ALL	11,13
+? go to payment	CLICK	15
+? put Tara Singh in the name field	FILL	1
+@ editor
+Active window: "Holiday.png - Picture editor" (editor.exe)
+Controls:
+1 menuitem "File" 20,30
+2 menuitem "Edit" 70,30
+3 menuitem "View" 120,30
+4 button "Undo" 200,60
+5 button "Crop" 260,60
+6 button "Rotate left" 320,60
+7 button "Rotate right" 400,60
+8 slider "Brightness" 1200,200 = "50"
+9 slider "Contrast" 1200,250 = "40"
+10 checkbox "Show grid" [on] 1200,320
+11 radio "Dark theme" 1200,380
+12 radio "Light theme" [selected] 1200,420
+13 link "Learn more" 1200,500
+14 button "Export picture" 1200,600
+? select dark theme	CLICK	11
+? click rotate right	CLICK	7
+? click the crop tool	CLICK	5
+? press export	CLICK	14
+? what is contrast set to	READ	9
+? is the grid shown	CHECK	10
+? point to the undo button	SHOW	4
+? open the file menu	CLICK	1
+? click the flip button	CLICK	none

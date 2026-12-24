@@ -1,5 +1,53 @@
 # Ways to ask for a control that is on the screen. {ord}: first, last... {place}: top, left... {kind}: button, link...
 [CLICK]
+click on the {kind} from {control}
+click on the {kind} about {control}
+click on the {kind} called {control}
+click on the {kind} that says {control}
+click on the {kind} with {control}
+click on the {kind} named {control}
+click on the {kind} saying {control}
+click on the {ord} {kind} from {control}
+open the {kind} from {control}
+open the {kind} about {control}
+open the {kind} called {control}
+open the {kind} that says {control}
+open the {kind} with {control}
+open the {kind} named {control}
+open the {kind} saying {control}
+open the {ord} {kind} from {control}
+click the {kind} from {control}
+click the {kind} about {control}
+click the {kind} called {control}
+click the {kind} that says {control}
+click the {kind} with {control}
+click the {kind} named {control}
+click the {kind} saying {control}
+click the {ord} {kind} from {control}
+select the {kind} from {control}
+select the {kind} about {control}
+select the {kind} called {control}
+select the {kind} that says {control}
+select the {kind} with {control}
+select the {kind} named {control}
+select the {kind} saying {control}
+select the {ord} {kind} from {control}
+press the {kind} from {control}
+press the {kind} about {control}
+press the {kind} called {control}
+press the {kind} that says {control}
+press the {kind} with {control}
+press the {kind} named {control}
+press the {kind} saying {control}
+press the {ord} {kind} from {control}
+go to the {kind} from {control}
+go to the {kind} about {control}
+go to the {kind} called {control}
+go to the {kind} that says {control}
+go to the {kind} with {control}
+go to the {kind} named {control}
+go to the {kind} saying {control}
+go to the {ord} {kind} from {control}
 click the {control}
 click on the {control}
 press the {control}
@@ -33,6 +81,14 @@ click the {control} on the {place}
 press the {control} on the {place}
 {ord} {control} pe click karo
 [DOUBLE]
+double click the {kind} from {control}
+double click the {kind} about {control}
+double click the {kind} called {control}
+double click the {ord} {kind} from {control}
+double click on the {kind} from {control}
+double click on the {kind} about {control}
+double click on the {kind} called {control}
+double click on the {ord} {kind} from {control}
 double click the {control}
 double click on the {control}
 double click the {control} {kind}
@@ -40,6 +96,14 @@ double click the {ord} {control}
 double click on the {ord} {control}
 double click the {control} at the {place}
 [RIGHT]
+right click the {kind} from {control}
+right click the {kind} about {control}
+right click the {kind} called {control}
+right click the {ord} {kind} from {control}
+right click on the {kind} from {control}
+right click on the {kind} about {control}
+right click on the {kind} called {control}
+right click on the {ord} {kind} from {control}
 right click the {control}
 right click on the {control}
 right click the {control} {kind}
@@ -47,6 +111,18 @@ right click the {ord} {control}
 right click on the {ord} {control}
 right click the {control} at the {place}
 [SHOW]
+show me the {kind} from {control}
+show me the {kind} about {control}
+show me the {kind} called {control}
+show me the {ord} {kind} from {control}
+where is the {kind} from {control}
+where is the {kind} about {control}
+where is the {kind} called {control}
+where is the {ord} {kind} from {control}
+point to the {kind} from {control}
+point to the {kind} about {control}
+point to the {kind} called {control}
+point to the {ord} {kind} from {control}
 show me the {control}
 where is the {control}
 where's the {control}
@@ -66,6 +142,14 @@ put {value} in the {ord} {control} field
 enter {value} in the {ord} {control}
 fill the {ord} {control} with {value}
 [READ]
+read the {kind} from {control}
+read the {kind} about {control}
+read the {kind} called {control}
+read the {ord} {kind} from {control}
+read out the {kind} from {control}
+read out the {kind} about {control}
+read out the {kind} called {control}
+read out the {ord} {kind} from {control}
 what does the {control} say
 what does the {ord} {control} say
 what's in the {ord} {control}
@@ -104,3 +188,9 @@ keep clicking the {control} {kind} until it disappears
 click the {ord} {control} until it goes away
 keep clicking the {ord} {control} until it's gone
 click the {control} at the {place} until it's gone
+[PICK]
+choose {option} from the {control} dropdown
+pick {option} in the {control} {kind}
+set the {control} {kind} to {option}
+select {option} from the {ord} {control} dropdown
+set the {ord} {control} dropdown to {option}

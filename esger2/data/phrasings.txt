@@ -350,6 +350,12 @@ type {value} into the {field} field
 type {value} in the {field} box
 fill {field} with {value}
 fill the {field} with {value}
+change the {field} to {value}
+change {field} to {value}
+change the {field} box to {value}
+update the {field} to {value}
+replace the {field} with {value}
+make the {field} {value}
 fill in the {field} field with {value}
 fill the {field} box with {value}
 fill in {field} with {value}
@@ -465,6 +471,19 @@ open the {control} menu
 click the {control} icon
 check the {control} box
 tick {control}
+tick the {control}
+untick {control}
+untick the {control} box
+uncheck {control}
+enable {control}
+disable {control}
+turn on the {control} option
+turn off the {control} option
+turn on the {control} switch
+select the {control} option
+choose the {control} option
+go with {control}
+open the {control} item
 click that {control} button
 the {control} button
 {control} button
@@ -474,6 +493,88 @@ press {control}
 {control} button dabao
 {control} dabao
 {control} select karo
+[CLICK dialog] 1
+click {dialog}
+click {dialog}
+click on {dialog}
+press {dialog}
+hit {dialog}
+tap {dialog}
+choose {dialog}
+select {dialog}
+click the {dialog} button
+press the {dialog} button
+just click {dialog}
+{dialog} dabao
+{dialog} pe click karo
+[CLICK control ; CLICK then] 1.3
+click {control} then {then}
+click {control} and then {then}
+click {control}, then {then}
+click {control} and {then}
+click on {control} then {then}
+click on {control} and then {then}
+click on {control}, {then}
+press {control} then {then}
+press {control} and then {then}
+open the {control} menu then {then}
+open {control} menu and click {then}
+go to {control} and then {then}
+select {control} then {then}
+first {control} then {then}
+first click {control} and then {then}
+pehle {control} phir {then} dabao
+[CLICK control ; CLICK then ; CLICK last] 0.6
+click {control}, {then}, {last}
+click {control}, {then} and {last}
+click {control}, {then} and then {last}
+click {control}, then {then}, then {last}
+click {control} then {then} then {last}
+click on {control}, then {then} and then {last}
+press {control}, {then} and {last}
+[FILL field value ; FILL field2 value2] 1.2
+put {value} in the {field} box and {value2} in the {field2} box
+put {value} in {field} and {value2} in {field2}
+type {value} in the {field} field and {value2} in the {field2} field
+enter {value} in {field} and {value2} in {field2}
+enter {value} as the {field} and {value2} as the {field2}
+fill {field} with {value} and {field2} with {value2}
+fill the {field} with {value} and the {field2} with {value2}
+fill {field} with {value}, {field2} with {value2}
+fill in {field} as {value} and {field2} as {value2}
+set {field} to {value} and {field2} to {value2}
+set the {field} to {value}, the {field2} to {value2}
+{field} me {value} aur {field2} me {value2} likho
+[PICK field option] 2
+choose {option} from the {field} dropdown
+choose {option} from the {field} list
+choose {option} from the {field} menu
+choose {option} in the {field} dropdown
+choose {option} in the {field} list
+pick {option} from the {field} dropdown
+pick {option} from the {field} list
+pick {option} from the {field} menu
+pick {option} in the {field} dropdown
+select {option} from the {field} dropdown
+select {option} from the {field} menu
+select {option} in the {field} dropdown
+select {option} in the {field} list
+select {option} from {field} dropdown
+set the {field} dropdown to {option}
+set {field} dropdown to {option}
+set the {field} list to {option}
+change the {field} dropdown to {option}
+change the {field} menu to {option}
+in the {field} dropdown choose {option}
+in the {field} dropdown select {option}
+in the {field} list pick {option}
+from the {field} dropdown pick {option}
+from the {field} menu choose {option}
+open the {field} dropdown and choose {option}
+open the {field} dropdown and pick {option}
+open the {field} list and select {option}
+{field} dropdown me {option} select karo
+{field} list se {option} chuno
 [CLICK] 0.5
 click
 click it
@@ -594,6 +695,11 @@ go up {count}
 page up {count}
 [SCROLL_TO section] 1.2
 scroll down to {section}
+scroll down until you see {section}
+scroll down until you find {section}
+keep scrolling until you see {section}
+keep scrolling till {section} appears
+keep going down until you see {section}
 scroll to {section}
 scroll down until {section}
 scroll until you see {section}
@@ -1715,6 +1821,24 @@ again {count}
 {count} karo
 [UNSUPPORTED] 14
 write an email to {name} about {topic}
+write me a {topic} letter
+write me an application for {topic}
+write me some code for {topic}
+write a speech for the {topic}
+make me a plan for {topic}
+make a list of the best {things}
+figure out which {topic} is better
+figure out why my {topic} is not working
+find the cheapest {things} and buy one
+pick the best {topic} for me
+decide which {topic} i should buy
+tell me which {topic} is better
+compare the {things} for me
+sort out my {topic}
+do my {topic} for me
+finish this {topic} for me
+fill this form for me
+play the game for me
 write an email to my {role} asking for {leave}
 send an email to {name}
 send {name} a message saying {sentence}

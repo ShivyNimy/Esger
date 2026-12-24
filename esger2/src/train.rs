@@ -2,7 +2,7 @@
 //! out by hand. Each processor core works through its own examples, one at a time, so there is no
 //! padding and no waste.
 
-use crate::commands::{vocab, AIMED, BOS, EOS, MAX_OUTPUT, SPAN};
+use crate::commands::{FILLED, vocab, AIMED, BOS, EOS, MAX_OUTPUT, SPAN};
 use crate::data::{Example, Maker, Rng};
 use crate::evaluate;
 use crate::kernel::{adam, axpy, dot, hard_swish, hard_swish_back, matmul, norm_row, softmax, view, Adam, View};
@@ -563,7 +563,7 @@ fn answer(e: &Example, tokens: &[crate::text::Token]) -> Option<Vec<Word>> {
             }
             let aims = i == 0 && AIMED.contains(&v.words[s.intent].as_str());
             let target = s.target.filter(|_| aims);
-            out.push(Word { word: SPAN, span: (first + 1, last + 1), target, fill: v.words[s.intent] == "FILL" });
+            out.push(Word { word: SPAN, span: (first + 1, last + 1), target, fill: FILLED.contains(&v.words[s.intent].as_str()) });
         }
         if s.count > 1 {
             out.push(plain(v.count_id(s.count)));
