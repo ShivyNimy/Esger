@@ -320,13 +320,21 @@ class Executor:
             rect = rect.intersect(element.rect)  # only the part that is really visible
         x, y = rect.center
         if element.hwnd:
-            over = self.desktop.window_at(x, y)
-            if over and over != element.hwnd and not self.desktop.is_own(over):
-                self.desktop.focus(element.hwnd)
-                cancel.sleep(0.05)
+            focused = False
+            for attempt in range(12):
                 over = self.desktop.window_at(x, y)
-                if over and over != element.hwnd and not self.desktop.is_own(over):
-                    raise DesktopError(f'"{element.name}" is covered by another window. Close or move that first.')
+                if not over or over == element.hwnd or self.desktop.is_own(over):
+                    break
+                if not focused:
+                    self.desktop.focus(element.hwnd)
+                    focused = True
+                cancel.sleep(0.05 if attempt < 4 else 0.1)  # a window that is still opening takes a moment
+                now = self._where(element)
+                if now:
+                    seen = now.intersect(element.rect)
+                    x, y = (now if seen.empty else seen).center
+            else:
+                raise DesktopError(f'"{element.name}" is covered by another window. Close or move that first.')
         return Spot(x, y, element)
 
     # -- acting ------------------------------------------------------------------------

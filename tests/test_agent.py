@@ -1,4 +1,5 @@
 import asyncio
+import threading
 import time
 
 import pytest
@@ -384,3 +385,12 @@ async def test_covered_controls_are_not_clicked_through():
     await ask(agent)
     assert ("focus", 1) in desk.log and "covered by another window" in brain.last_text
     assert not [e for e in desk.log if e[0] == "click"]
+
+
+async def test_a_window_that_is_still_opening_gets_a_moment():
+    desk = FakeDesktop()
+    agent, _, _, brain = make('open "mail"\nclick "Message"\n', "done", desktop=desk)
+    desk.covered_by = 77
+    threading.Timer(0.35, lambda: setattr(desk, "covered_by", 0)).start()
+    await ask(agent)
+    assert [e for e in desk.log if e[0] == "click"], brain.last_text
