@@ -82,7 +82,7 @@ class Settings:
 
     @property
     def ready(self) -> bool:
-        return self.provider in ("esger", "local") or bool(self.key)
+        return self.provider in ("esger", "esger2", "local") or bool(self.key)
 
     def save(self, path: Path | None = None) -> None:
         path = path or folder() / "settings.json"

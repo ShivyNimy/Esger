@@ -1,0 +1,153 @@
+# Hand-written screens Esger-2.0 is scored on. Written before the training screens and never used to tune them.
+# A screen is what Esger sends the model; then "? request <TAB> command <TAB> the control it means" (none = not there, or unclear).
+@ mail
+Active window: "Inbox - Mail" (mail.exe)
+Controls:
+1 button "Minimize" 1300,10
+2 button "Close" 1380,10
+3 button "New mail" 90,70
+4 edit "Search" 700,70
+5 button "Settings" 1340,70
+6 listitem "Inbox" [selected] 90,140
+7 listitem "Drafts" 90,180
+8 listitem "Sent items" 90,220
+9 listitem "Junk email" 90,260
+10 listitem "Vikram: Quarterly numbers" 420,150
+11 listitem "Sunita: Lunch on Friday?" 420,210
+12 listitem "Electricity board: Your bill" 420,270
+13 button "Reply" 900,130
+14 button "Reply all" 980,130
+15 button "Forward" 1060,130
+16 button "Archive" 1140,130
+17 button "Delete" 1220,130
+? click reply	CLICK	13
+? press reply all	CLICK	14
+? open the drafts menu	CLICK	7
+? click the gear	CLICK	5
+? click the trash can	CLICK	17
+? click on the email from Sunita	CLICK	11
+? tap the sent folder	CLICK	8
+? where is the forward button?	SHOW	15
+? click compose	CLICK	3
+? close the window by clicking the cross	CLICK	2
+? click the unsubscribe link	CLICK	none
+? type train tickets in the search box	FILL	4
+? show me the archive button	SHOW	16
+? right click junk email	RIGHT	9
+@ shop
+Active window: "Your basket - Shop" (msedge.exe)
+Controls:
+20 button "Back" 20,50
+21 button "Refresh" 60,50
+22 edit "Address and search bar" 500,50 = "https://shop.example"
+23 link "Home" 100,110
+24 link "Offers" 180,110
+25 link "Help" 260,110
+26 text "Blue kettle" 300,220
+27 spinner "Quantity" 700,220 = "1"
+28 button "Remove" 860,220
+29 text "Desk lamp" 300,300
+30 spinner "Quantity" 700,300 = "2"
+31 button "Remove" 860,300
+32 text "Notebook" 300,380
+33 spinner "Quantity" 700,380 = "1"
+34 button "Remove" 860,380
+35 edit "Promo code" 400,470
+36 button "Apply" 560,470
+37 checkbox "This is a gift" [off] 340,530
+38 button "Proceed to checkout" 860,560
+39 link "Continue shopping" 860,610
+? click checkout	CLICK	38
+? click the second remove button	CLICK	31
+? click the last remove	CLICK	34
+? press the first remove button	CLICK	28
+? click remove	CLICK	none
+? click the third remove	CLICK	34
+? put SAVE20 in the promo code box	FILL	35
+? tick this is a gift	CLICK	37
+? click apply	CLICK	36
+? click the offers link	CLICK	24
+? click continue shopping	CLICK	39
+? click the reload icon	CLICK	21
+? fill promo code with DIWALI	FILL	35
+? hit pay now	CLICK	none
+@ editor
+Active window: "report.docx - Word" (winword.exe)
+Controls:
+40 button "Save" 40,15
+41 button "Undo" 80,15
+42 tab "File" 30,50
+43 tab "Home" [selected] 80,50
+44 tab "Insert" 140,50
+45 tab "Layout" 200,50
+46 tab "Review" 260,50
+47 button "Bold" 60,100
+48 button "Italic" 90,100
+49 button "Underline" 120,100
+50 combobox "Font" 220,100 = "Aptos"
+51 combobox "Font Size" 320,100 = "11"
+52 button "Align Left" 420,100
+53 button "Center" 450,100
+54 button "Share" 1300,50
+55 document "Page 1 content" 700,500
+? click the insert tab	CLICK	44
+? click file	CLICK	42
+? click the floppy disk icon	CLICK	40
+? press the share button	CLICK	54
+? click font size	CLICK	51
+? click the review tab	CLICK	46
+? show me where the layout tab is	SHOW	45
+? click italics	CLICK	48
+? click the first tab	CLICK	42
+? click the last tab	CLICK	46
+? circle the underline button	SHOW	49
+? click the export button	CLICK	none
+@ settings dialog
+Active window: "Preferences" (player.exe)
+Controls:
+60 tab "General" [selected] 80,40
+61 tab "Audio" 160,40
+62 tab "Video" 240,40
+63 checkbox "Start with Windows" [on] 200,100
+64 checkbox "Check for updates automatically" [off] 200,140
+65 radio "Light theme" 200,200
+66 radio "Dark theme" [selected] 200,230
+67 slider "Volume" 300,290 = "70"
+68 edit "Download location" 300,340 = "C:\Music"
+69 button "Browse…" 520,340
+70 button "OK" 380,420
+71 button "Cancel" 460,420
+72 button "Apply" [disabled] 540,420
+? click ok	CLICK	70
+? select dark theme	CLICK	66
+? choose the light theme	CLICK	65
+? click the audio tab	CLICK	61
+? click browse	CLICK	69
+? tick check for updates	CLICK	64
+? press cancel	CLICK	71
+? click the second checkbox	CLICK	64
+? click the top checkbox	CLICK	63
+? set download location to D:\Songs	FILL	68
+? click the restore defaults button	CLICK	none
+@ search results
+Active window: "monsoon travel - Search" (firefox.exe)
+Controls:
+80 button "Go back one page" 20,50
+81 edit "Search with Google or enter address" 500,50
+82 button "Open menu" 1380,50
+83 link "Images" 200,130
+84 link "Videos" 270,130
+85 link "Ten monsoon trips to take in July" 400,220
+86 link "Monsoon travel guide" 400,310
+87 link "Rain gear checklist" 400,400
+88 link "Monsoon - Wikipedia" 400,490
+89 link "Next" 700,800
+? click the wikipedia link	CLICK	88
+? click next	CLICK	89
+? click the hamburger menu	CLICK	82
+? click on rain gear checklist	CLICK	87
+? click the images tab	CLICK	83
+? click the travel guide	CLICK	86
+? click the last link	CLICK	89
+? click the first link	CLICK	83
+? click the shopping tab	CLICK	none

@@ -1,0 +1,67 @@
+# Ways to ask for a control that is on the screen. {ord}: first, last... {place}: top, left... {kind}: button, link...
+[CLICK]
+click the {control}
+click on the {control}
+press the {control}
+tap the {control}
+hit the {control}
+select the {control}
+tick the {control}
+click the {control} {kind}
+click {control} {kind}
+click on the {control} {kind}
+press the {control} {kind}
+select the {control} {kind}
+open the {control} {kind}
+go to the {control} {kind}
+tap the {control} {kind}
+click the {ord} {control}
+click the {ord} {control} {kind}
+click {ord} {control}
+click on the {ord} {control}
+press the {ord} {control}
+press the {ord} {control} {kind}
+select the {ord} {control}
+tap the {ord} {control}
+hit the {ord} {control} {kind}
+open the {ord} {control}
+click the {place} {control}
+click the {place} {control} {kind}
+click the {control} at the {place}
+click the {control} {kind} at the {place}
+click the {control} on the {place}
+press the {control} on the {place}
+{ord} {control} pe click karo
+[DOUBLE]
+double click the {control}
+double click on the {control}
+double click the {control} {kind}
+double click the {ord} {control}
+double click on the {ord} {control}
+double click the {control} at the {place}
+[RIGHT]
+right click the {control}
+right click on the {control}
+right click the {control} {kind}
+right click the {ord} {control}
+right click on the {ord} {control}
+right click the {control} at the {place}
+[SHOW]
+show me the {control}
+where is the {control}
+where's the {control}
+point to the {control}
+show me the {control} {kind}
+where is the {control} {kind}
+show me where the {ord} {control} is
+point to the {ord} {control}
+highlight the {ord} {control} {kind}
+where is the {place} {control}
+[FILL]
+type {value} in the {control}
+put {value} in the {control}
+fill the {control} with {value}
+type {value} in the {ord} {control} box
+put {value} in the {ord} {control} field
+enter {value} in the {ord} {control}
+fill the {ord} {control} with {value}

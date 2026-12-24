@@ -1,0 +1,19 @@
+[package]
+name = "esger2"
+version = "2.0.0"
+edition = "2021"
+rust-version = "1.89" # AVX-512 intrinsics
+description = "Esger-2.0: a small, very fast desktop-control model. Trainer, model and runtime in plain Rust."
+license = "MIT"
+publish = false
+
+[dependencies] # none, on purpose
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[profile.test]
+opt-level = 2

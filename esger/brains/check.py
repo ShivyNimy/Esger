@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from .base import Brain, BrainError, Message, Part
 from .esger1 import Esger1
+from .esger2 import Esger2
 
 
 def _picture(number: str) -> bytes:
@@ -22,7 +23,7 @@ def _picture(number: str) -> bytes:
 
 async def check(brain: Brain) -> tuple[bool, str]:
     """(usable, what to tell the user)"""
-    if isinstance(brain, Esger1):
+    if isinstance(brain, (Esger1, Esger2)):
         return await _check_built_in(brain)
     number = str(random.randint(100, 999))
     question = (
@@ -48,8 +49,8 @@ async def check(brain: Brain) -> tuple[bool, str]:
     return True, f"It works. {speed}"
 
 
-async def _check_built_in(brain: Esger1) -> tuple[bool, str]:
-    """Esger-1.0 reads requests, not instructions, so it gets a request: a sum with a known answer."""
+async def _check_built_in(brain: Esger1 | Esger2) -> tuple[bool, str]:
+    """Esger's own models read requests, not instructions, so they get a request: a sum with a known answer."""
     a, b = random.randint(12, 99), random.randint(12, 99)
     reply = ""
     started = time.perf_counter()
@@ -59,5 +60,5 @@ async def _check_built_in(brain: Esger1) -> tuple[bool, str]:
     except BrainError as error:
         return False, str(error)
     if f"{a * b:,}" not in reply:
-        return False, f"Esger-1.0 loaded, but got {a} times {b} wrong. Its weights file may be damaged."
-    return True, f"It works. Esger-1.0 answered in {time.perf_counter() - started:.1f} s."
+        return False, f"{brain.label} loaded, but got {a} times {b} wrong. Its files may be damaged."
+    return True, f"It works. {brain.label} answered in {(time.perf_counter() - started) * 1000:.0f} ms."

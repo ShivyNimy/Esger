@@ -1,0 +1,14 @@
+//! Esger-2.0: a small model that turns a request and a list of on-screen controls into actions.
+//! Everything is here, in plain Rust with no dependencies: the data, the training, and the running.
+
+pub mod actions;
+pub mod brain;
+pub mod commands;
+pub mod data;
+pub mod evaluate;
+pub mod json;
+pub mod kernel;
+pub mod net;
+pub mod screen;
+pub mod text;
+pub mod train;
