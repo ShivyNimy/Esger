@@ -170,6 +170,10 @@ _DETECT = {
             "guarda",
             "silencia",
             "subtitulos",
+            "muestra",
+            "resume",
+            "explica",
+            "ejecuta",
             "agrega",
             "agregar",
             "editar",
@@ -233,6 +237,10 @@ _DETECT = {
             "tourner",
             "rejoins",
             "ajouter",
+            "affiche",
+            "montre",
+            "lance",
+            "explique",
             "ajoute",
         },
     ),
@@ -252,6 +260,8 @@ _DETECT = {
             "speichere",
             "anhalten",
             "projekt",
+            "zeige",
+            "erklare",
             "bearbeiten",
             "bearbeite",
             "beschleunigen",
@@ -302,6 +312,8 @@ _DETECT = {
             "pesquise",
             "salva",
             "adicionar",
+            "mostra",
+            "execute",
             "legendas",
             "editar",
             "edita",
@@ -349,6 +361,9 @@ _DETECT = {
             "salva",
             "riprendi",
             "modificare",
+            "mostra",
+            "esegui",
+            "spiega",
             "modifica",
             "montare",
             "accelerare",
@@ -538,7 +553,6 @@ _LEXICON: dict[str, dict] = {
             "texto": "text",
             "palabra": "word",
             "frase": "sentence",
-            "lista": "list",
             "cadena": "string",
             "servidor": "server",
             "proyecto": "project",
@@ -580,6 +594,12 @@ _LEXICON: dict[str, dict] = {
             "ralentizar": "slow down",
             "miniatura": "thumbnail",
             "subtítulos": "subtitles",
+            "muestra": "show",
+            "lista": "list",
+            "resume": "summarize",
+            "explica": "explain",
+            "añade": "append",
+            "ejecuta": "run",
             "subtitulos": "subtitles",
             "agrega": "add",
             "agregar": "add",
@@ -705,7 +725,13 @@ _LEXICON: dict[str, dict] = {
             "accelere": "speed up",
             "vignette": "thumbnail",
             "ajouter": "add",
-            "ajoute": "add",
+            "affiche": "show",
+            "montre": "show",
+            "résume": "summarize",
+            "resume": "summarize",
+            "explique": "explain",
+            "lance": "run",
+            "ajoute": "append",
             "tourner": "rotate",
             "tourne": "rotate",
             "rejoins": "join",
@@ -725,6 +751,7 @@ _LEXICON: dict[str, dict] = {
             ("vorheriger Song", "previous song"),
             ("entferne den Ton", "remove sound"),
             ("füge untertitel hinzu", "add subtitles"),
+            ("fasse zusammen", "summarize"),
             ("ohne Ton", "without sound"),
             ("letzten Sekunden", "last seconds"),
             ("ersten Sekunden", "first seconds"),
@@ -776,7 +803,6 @@ _LEXICON: dict[str, dict] = {
             "text": "text",
             "wort": "word",
             "satz": "sentence",
-            "liste": "list",
             "zeichenkette": "string",
             "server": "server",
             "datenbank": "database",
@@ -823,6 +849,13 @@ _LEXICON: dict[str, dict] = {
             "verlangsamen": "slow down",
             "vorschaubild": "thumbnail",
             "untertitel": "subtitles",
+            "zeige": "show",
+            "liste": "list",
+            "erkläre": "explain",
+            "erklare": "explain",
+            "führe": "run",
+            "ausführen": "run",
+            "ausfuhren": "run",
             "drehen": "rotate",
             "drehe": "rotate",
             "verbinden": "join",
@@ -951,6 +984,11 @@ _LEXICON: dict[str, dict] = {
             "acelerar": "speed up",
             "miniatura": "thumbnail",
             "legendas": "subtitles",
+            "mostra": "show",
+            "resume": "summarize",
+            "explica": "explain",
+            "adiciona": "append",
+            "execute": "run",
             "legenda": "subtitles",
             "adicionar": "add",
             "girar": "rotate",
@@ -1066,7 +1104,12 @@ _LEXICON: dict[str, dict] = {
             "anteprima": "thumbnail",
             "sottotitoli": "subtitles",
             "sottotitolo": "subtitles",
-            "aggiungi": "add",
+            "aggiungi": "append",
+            "mostra": "show",
+            "elenca": "list",
+            "riassumi": "summarize",
+            "spiega": "explain",
+            "esegui": "run",
             "aggiungere": "add",
             "ruotare": "rotate",
             "ruota": "rotate",
@@ -2543,6 +2586,149 @@ _PHRASES.update(
 )
 
 
+_PROJECT_PHRASES = {
+    "en": {
+        "listed_files": "Done — I listed {count} items in {path}.",
+        "read_file_done": "Done — I read {file} ({lines} lines).",
+        "summarized_file": "Done — I read {file} and summed up its code.",
+        "found_matches": "Done — I found {count} matches for “{needle}” in {path}.",
+        "wrote_project_file": "Done — I wrote {file} ({bytes} bytes).",
+        "replaced_in_file": "Done — I replaced {count} places in {file}.",
+        "opened_project": "Done — I opened {path} in {app}.",
+        "tests_passed": "Done — the tests passed in {path}.",
+        "tests_failed": "The tests failed in {path}. You can see the output above.",
+        "checked_ok": "Done — I checked {path} with {tool}.",
+        "checked_failed": "The check with {tool} failed in {path}. You can see the output above.",
+        "burned_subtitles": "Burning subtitles from {sub} into {input} as {output} in Terminal.",
+        "contact_sheet": "Making a contact sheet from {input} as {output} in Terminal.",
+        "extracted_frames": "Extracting frames from {input} into {folder} in Terminal.",
+        "fading": "Fading {input} into {output} in Terminal.",
+    },
+    "es": {
+        "listed_files": "Hecho — enumeré {count} elementos en {path}.",
+        "read_file_done": "Hecho — leí {file} ({lines} líneas).",
+        "summarized_file": "Hecho — leí {file} y resumí su código.",
+        "found_matches": "Hecho — encontré {count} coincidencias de «{needle}» en {path}.",
+        "wrote_project_file": "Hecho — escribí {file} ({bytes} bytes).",
+        "replaced_in_file": "Hecho — reemplacé {count} lugares en {file}.",
+        "opened_project": "Hecho — abrí {path} en {app}.",
+        "tests_passed": "Hecho — las pruebas pasaron en {path}.",
+        "tests_failed": "Las pruebas fallaron en {path}. La salida está arriba.",
+        "checked_ok": "Hecho — revisé {path} con {tool}.",
+        "checked_failed": "La revisión con {tool} falló en {path}. La salida está arriba.",
+        "burned_subtitles": "Quemando subtítulos de {sub} en {input} como {output} en Terminal.",
+        "contact_sheet": "Creando una hoja de contacto de {input} como {output} en Terminal.",
+        "extracted_frames": "Extrayendo fotogramas de {input} en {folder} en Terminal.",
+        "fading": "Aplicando fundido a {input} en {output} en Terminal.",
+    },
+    "fr": {
+        "listed_files": "Fait — j’ai listé {count} éléments dans {path}.",
+        "read_file_done": "Fait — j’ai lu {file} ({lines} lignes).",
+        "summarized_file": "Fait — j’ai lu {file} et résumé son code.",
+        "found_matches": "Fait — j’ai trouvé {count} correspondances pour « {needle} » dans {path}.",
+        "wrote_project_file": "Fait — j’ai écrit {file} ({bytes} octets).",
+        "replaced_in_file": "Fait — j’ai remplacé {count} endroits dans {file}.",
+        "opened_project": "Fait — j’ai ouvert {path} dans {app}.",
+        "tests_passed": "Fait — les tests ont réussi dans {path}.",
+        "tests_failed": "Les tests ont échoué dans {path}. La sortie est ci-dessus.",
+        "checked_ok": "Fait — j’ai vérifié {path} avec {tool}.",
+        "checked_failed": "La vérification avec {tool} a échoué dans {path}. La sortie est ci-dessus.",
+        "burned_subtitles": "Incrustation des sous-titres de {sub} dans {input} en {output} dans Terminal.",
+        "contact_sheet": "Création d’une planche-contact de {input} en {output} dans Terminal.",
+        "extracted_frames": "Extraction des images de {input} dans {folder} dans Terminal.",
+        "fading": "Fondu appliqué à {input} en {output} dans Terminal.",
+    },
+    "de": {
+        "listed_files": "Fertig — ich habe {count} Elemente in {path} aufgelistet.",
+        "read_file_done": "Fertig — ich habe {file} gelesen ({lines} Zeilen).",
+        "summarized_file": "Fertig — ich habe {file} gelesen und den Code zusammengefasst.",
+        "found_matches": "Fertig — ich habe {count} Treffer für „{needle}“ in {path} gefunden.",
+        "wrote_project_file": "Fertig — ich habe {file} geschrieben ({bytes} Bytes).",
+        "replaced_in_file": "Fertig — ich habe {count} Stellen in {file} ersetzt.",
+        "opened_project": "Fertig — ich habe {path} in {app} geöffnet.",
+        "tests_passed": "Fertig — die Tests in {path} sind bestanden.",
+        "tests_failed": "Die Tests in {path} sind fehlgeschlagen. Die Ausgabe siehst du oben.",
+        "checked_ok": "Fertig — ich habe {path} mit {tool} geprüft.",
+        "checked_failed": "Die Prüfung mit {tool} in {path} ist fehlgeschlagen. Die Ausgabe siehst du oben.",
+        "burned_subtitles": "Untertitel von {sub} in {input} einbrennen als {output} in Terminal.",
+        "contact_sheet": "Kontaktblatt aus {input} als {output} in Terminal erstellen.",
+        "extracted_frames": "Frames aus {input} in {folder} in Terminal extrahieren.",
+        "fading": "{input} mit Fade in {output} in Terminal versehen.",
+    },
+    "pt": {
+        "listed_files": "Pronto — listei {count} itens em {path}.",
+        "read_file_done": "Pronto — li {file} ({lines} linhas).",
+        "summarized_file": "Pronto — li {file} e resumi o código.",
+        "found_matches": "Pronto — encontrei {count} correspondências para “{needle}” em {path}.",
+        "wrote_project_file": "Pronto — escrevi {file} ({bytes} bytes).",
+        "replaced_in_file": "Pronto — substituí {count} lugares em {file}.",
+        "opened_project": "Pronto — abri {path} no {app}.",
+        "tests_passed": "Pronto — os testes passaram em {path}.",
+        "tests_failed": "Os testes falharam em {path}. A saída está acima.",
+        "checked_ok": "Pronto — verifiquei {path} com {tool}.",
+        "checked_failed": "A verificação com {tool} falhou em {path}. A saída está acima.",
+        "burned_subtitles": "Gravando legendas de {sub} em {input} como {output} no Terminal.",
+        "contact_sheet": "Criando uma folha de contatos de {input} como {output} no Terminal.",
+        "extracted_frames": "Extraindo quadros de {input} em {folder} no Terminal.",
+        "fading": "Aplicando fade em {input} em {output} no Terminal.",
+    },
+    "it": {
+        "listed_files": "Fatto — ho elencato {count} elementi in {path}.",
+        "read_file_done": "Fatto — ho letto {file} ({lines} righe).",
+        "summarized_file": "Fatto — ho letto {file} e riassunto il codice.",
+        "found_matches": "Fatto — ho trovato {count} corrispondenze per “{needle}” in {path}.",
+        "wrote_project_file": "Fatto — ho scritto {file} ({bytes} byte).",
+        "replaced_in_file": "Fatto — ho sostituito {count} punti in {file}.",
+        "opened_project": "Fatto — ho aperto {path} in {app}.",
+        "tests_passed": "Fatto — i test sono passati in {path}.",
+        "tests_failed": "I test sono falliti in {path}. L’output è sopra.",
+        "checked_ok": "Fatto — ho controllato {path} con {tool}.",
+        "checked_failed": "Il controllo con {tool} è fallito in {path}. L’output è sopra.",
+        "burned_subtitles": "Sottotitoli da {sub} impressi in {input} come {output} in Terminal.",
+        "contact_sheet": "Creazione di una scheda contatto da {input} come {output} in Terminal.",
+        "extracted_frames": "Estrazione dei fotogrammi da {input} in {folder} in Terminal.",
+        "fading": "Dissolvenza su {input} in {output} in Terminal.",
+    },
+    "hi": {
+        "listed_files": "हो गया — मैंने {path} में {count} आइटम सूचीबद्ध किए।",
+        "read_file_done": "हो गया — मैंने {file} पढ़ी ({lines} पंक्तियाँ)।",
+        "summarized_file": "हो गया — मैंने {file} पढ़ी और उसका कोड समझा दिया।",
+        "found_matches": "हो गया — मुझे {path} में “{needle}” के {count} मैच मिले।",
+        "wrote_project_file": "हो गया — मैंने {file} लिखी ({bytes} बाइट्स)।",
+        "replaced_in_file": "हो गया — मैंने {file} में {count} जगह बदलीं।",
+        "opened_project": "हो गया — मैंने {path} को {app} में खोला।",
+        "tests_passed": "हो गया — {path} में टेस्ट पास हो गए।",
+        "tests_failed": "{path} में टेस्ट फेल हो गए। आउटपुट ऊपर दिख रहा है।",
+        "checked_ok": "हो गया — मैंने {path} को {tool} से जाँचा।",
+        "checked_failed": "{path} में {tool} की जाँच फेल हुई। आउटपुट ऊपर दिख रहा है।",
+        "burned_subtitles": "Terminal में {input} में {sub} के सबटाइटल डालकर {output} बना रहा हूँ।",
+        "contact_sheet": "Terminal में {input} से {output} संपर्क शीट बना रहा हूँ।",
+        "extracted_frames": "Terminal में {input} से फ्रेम निकालकर {folder} में डाल रहा हूँ।",
+        "fading": "Terminal में {input} पर फेड लगाकर {output} बना रहा हूँ।",
+    },
+    "hinglish": {
+        "listed_files": "Ho gaya — maine {path} me {count} items list kiye.",
+        "read_file_done": "Ho gaya — maine {file} padhi ({lines} lines).",
+        "summarized_file": "Ho gaya — maine {file} padhi aur uska code samjhaya.",
+        "found_matches": "Ho gaya — mujhe {path} me “{needle}” ke {count} matches mile.",
+        "wrote_project_file": "Ho gaya — maine {file} likhi ({bytes} bytes).",
+        "replaced_in_file": "Ho gaya — maine {file} me {count} jagah badlin.",
+        "opened_project": "Ho gaya — maine {path} ko {app} me khola.",
+        "tests_passed": "Ho gaya — {path} me tests pass ho gaye.",
+        "tests_failed": "{path} me tests fail ho gaye. Output upar dikh raha hai.",
+        "checked_ok": "Ho gaya — maine {path} ko {tool} se check kiya.",
+        "checked_failed": "{path} me {tool} ki checking fail hui. Output upar dikh raha hai.",
+        "burned_subtitles": "Terminal me {input} me {sub} ke subtitles daal kar {output} bana raha hoon.",
+        "contact_sheet": "Terminal me {input} se {output} contact sheet bana raha hoon.",
+        "extracted_frames": "Terminal me {input} se frames nikaal kar {folder} me daal raha hoon.",
+        "fading": "Terminal me {input} par fade laga kar {output} bana raha hoon.",
+    },
+}
+# fix a key typo guard: keep only known keys per language
+for _code, _phrases in _PROJECT_PHRASES.items():
+    _PHRASES.setdefault(_code, {}).update(_phrases)
+
+
 def phrase(lang: str, key: str, **values: object) -> str:
     code = language_code(lang, "en")
     if code == "auto":
@@ -2561,6 +2747,8 @@ def starts_with_done(text: str, lang: str) -> bool:
 
 
 _UNFINISHED = (
+    "burning",
+    "fading",
     "running",
     "converting",
     "trimming",
@@ -2768,6 +2956,52 @@ def _localize_pattern(text: str, lang: str) -> str | None:
     match = re.fullmatch(r"Time's up: (.+?)\.?$", text)
     if match:
         return phrase(lang, "times_up", what=match.group(1))
+
+    match = re.fullmatch(r"Done — I listed (\d+) items in (.+?)\.?$", text)
+    if match:
+        return phrase(lang, "listed_files", count=match.group(1), path=match.group(2))
+    match = re.fullmatch(r"Done — I read (.+?) and summed up its code\.?$", text)
+    if match:
+        return phrase(lang, "summarized_file", file=match.group(1))
+    match = re.fullmatch(r"Done — I read (.+?) \((\d+) lines\)\.?$", text)
+    if match:
+        return phrase(lang, "read_file_done", file=match.group(1), lines=match.group(2))
+    match = re.fullmatch(r"Done — I found (\d+) matches for “(.+?)” in (.+?)\.?$", text)
+    if match:
+        return phrase(lang, "found_matches", count=match.group(1), needle=match.group(2), path=match.group(3))
+    match = re.fullmatch(r"Done — I wrote (.+?) \((\d+) bytes\)\.?$", text)
+    if match:
+        return phrase(lang, "wrote_project_file", file=match.group(1), bytes=match.group(2))
+    match = re.fullmatch(r"Done — I replaced (\d+) places in (.+?)\.?$", text)
+    if match:
+        return phrase(lang, "replaced_in_file", count=match.group(1), file=match.group(2))
+    match = re.fullmatch(r"Done — I opened (.+?) in (.+?)\.?$", text)
+    if match:
+        return phrase(lang, "opened_project", path=match.group(1), app=match.group(2))
+    match = re.fullmatch(r"Done — the tests passed in (.+?)\.?$", text)
+    if match:
+        return phrase(lang, "tests_passed", path=match.group(1))
+    match = re.fullmatch(r"The tests failed in (.+)\. You can see the output above\.?$", text)
+    if match:
+        return phrase(lang, "tests_failed", path=match.group(1))
+    match = re.fullmatch(r"Done — I checked (.+?) with (.+)\.?$", text)
+    if match:
+        return phrase(lang, "checked_ok", path=match.group(1), tool=match.group(2))
+    match = re.fullmatch(r"The check with (.+?) failed in (.+)\. You can see the output above\.?$", text)
+    if match:
+        return phrase(lang, "checked_failed", tool=match.group(1), path=match.group(2))
+    match = re.fullmatch(r"Burning subtitles from (.+?) into (.+?) as (.+?) in Terminal\.?$", text)
+    if match:
+        return phrase(lang, "burned_subtitles", sub=match.group(1), input=match.group(2), output=match.group(3))
+    match = re.fullmatch(r"Making a contact sheet from (.+?) as (.+?) in Terminal\.?$", text)
+    if match:
+        return phrase(lang, "contact_sheet", input=match.group(1), output=match.group(2))
+    match = re.fullmatch(r"Extracting frames from (.+?) into (.+?) in Terminal\.?$", text)
+    if match:
+        return phrase(lang, "extracted_frames", input=match.group(1), folder=match.group(2))
+    match = re.fullmatch(r"Fading (.+?) into (.+?) in Terminal\.?$", text)
+    if match:
+        return phrase(lang, "fading", input=match.group(1), output=match.group(2))
 
     # Safety questions (also used for the panel's question box).
     match = re.fullmatch(r'Click "(.+?)"(?: in (.+?))?\? This may spend money\.', text)

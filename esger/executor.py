@@ -3,17 +3,21 @@
 from __future__ import annotations
 
 import difflib
+import os
 import re
+import shutil
+import subprocess
 import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Protocol
 
 from PIL import ImageChops
 
-from . import safety
+from . import project, safety
 from .desktop.base import Cancel, Desktop, DesktopError, Element, Frame, Rect, Snapshot, Window
 from .script import Action, Target
 
@@ -613,3 +617,83 @@ class Executor:
             raise DesktopError("that area is too small to zoom into.")
         self._zoom = rect
         return "enlarged in the second picture"
+
+    # -- project files -------------------------------------------------------------------
+    # Deterministic file work, done on this PC. Results come back as remarks the brain
+    # reads on the next turn (see esger/brains/projectbrain.py, which drives these verbs).
+
+    @staticmethod
+    def _path(action: Action) -> Path:
+        return project.expand(action.text)
+
+    def _do_projectlist(self, plan: Plan, cancel: Cancel) -> str:
+        cancel.check()
+        try:
+            count, listing = project.list_project(self._path(plan.action))
+        except project.ProjectError as error:
+            raise DesktopError(str(error)) from error
+        return f"PROJECT_LIST {count}\n{listing}"
+
+    def _do_projectread(self, plan: Plan, cancel: Cancel) -> str:
+        cancel.check()
+        try:
+            text, total, lines = project.read_project_file(self._path(plan.action))
+        except project.ProjectError as error:
+            raise DesktopError(str(error)) from error
+        return f"PROJECT_READ {total} {lines}\n{text}"
+
+    def _do_projectsearch(self, plan: Plan, cancel: Cancel) -> str:
+        cancel.check()
+        try:
+            count, hits = project.search_project(self._path(plan.action), plan.action.direction)
+        except project.ProjectError as error:
+            raise DesktopError(str(error)) from error
+        return f"PROJECT_SEARCH {count}\n{hits}"
+
+    def _do_projectwrite(self, plan: Plan, cancel: Cancel) -> str:
+        cancel.check()
+        action = plan.action
+        try:
+            size, backup = project.write_project_file(
+                self._path(action), action.body, append=action.direction == "append"
+            )
+        except project.ProjectError as error:
+            raise DesktopError(str(error)) from error
+        return f"PROJECT_WROTE {size} {backup}"
+
+    def _do_projectreplace(self, plan: Plan, cancel: Cancel) -> str:
+        cancel.check()
+        action = plan.action
+        try:
+            count, backup = project.replace_in_file(self._path(action), action.direction, action.body)
+        except project.ProjectError as error:
+            raise DesktopError(str(error)) from error
+        return f"PROJECT_REPLACED {count} {backup}"
+
+    def _do_projectrun(self, plan: Plan, cancel: Cancel) -> str:
+        cancel.check()
+        action = plan.action
+        try:
+            passed, code, output, command = project.run_project_check(self._path(action), action.direction or "tests")
+        except project.ProjectError as error:
+            raise DesktopError(str(error)) from error
+        return f"PROJECT_RUN {'ok' if passed else 'failed'} {code} {command}\n{output}"
+
+    def _do_projectopen(self, plan: Plan, cancel: Cancel) -> str:
+        cancel.check()
+        path = self._path(plan.action)
+        if not path.exists():
+            raise DesktopError(f'"{path}" does not exist')
+        if plan.action.direction == "vscode":
+            code = shutil.which("code")
+            if not code:
+                raise DesktopError('the "code" command for VS Code was not found on this PC.')
+            subprocess.Popen([code, str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603 - the user's own editor and folder
+        elif os.name == "nt":
+            os.startfile(path)  # noqa: S606 - opening the user's folder/file
+        else:
+            opener = shutil.which("xdg-open")
+            if not opener:
+                raise DesktopError("xdg-open was not found, so I cannot open it here.")
+            subprocess.Popen([opener, str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
+        return f"PROJECT_OPENED {path}"

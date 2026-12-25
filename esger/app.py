@@ -21,6 +21,7 @@ from . import safety
 from .agent import Agent, Shape
 from .brains import Brain, BrainError, Message, Part, make_brain
 from .brains.openai import transcribe
+from .brains.projectbrain import ProjectBrain
 from .desktop import DesktopError, open_desktop
 from .desktop.base import Cancel, Rect
 from .executor import Executor
@@ -209,7 +210,7 @@ class App(QObject):
     def _brain(self, settings: Settings | None = None) -> Brain:
         s = settings or self.settings
         url = s.url if s.provider == "local" else ""
-        return make_brain(s.provider, s.key, s.models.get(s.provider, ""), s.speed, url, s.local_sees)
+        return ProjectBrain(make_brain(s.provider, s.key, s.models.get(s.provider, ""), s.speed, url, s.local_sees))
 
     def _apply(self) -> None:
         from .desktop.apps import known_folders

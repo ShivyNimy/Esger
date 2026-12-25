@@ -22,7 +22,26 @@ log = logging.getLogger("esger")
 
 MAX_STEPS = 80
 KEEP_STEPS = 45  # how much history the model sees on very long tasks
-_NO_LOOK = {"say", "draw", "clear", "heard", "done", "ask", "confirm", "look", "move", "zoom", "read"}
+_NO_LOOK = {
+    "say",
+    "draw",
+    "clear",
+    "heard",
+    "done",
+    "ask",
+    "confirm",
+    "look",
+    "move",
+    "zoom",
+    "read",
+    "projectlist",
+    "projectread",
+    "projectsearch",
+    "projectwrite",
+    "projectreplace",
+    "projectrun",
+    "projectopen",
+}
 _STEP_ENDS = {"look", "read", "zoom"}
 _WITH_PICTURE = "Each turn you get a screenshot and a numbered list of the controls in the active window."
 _WITHOUT_PICTURE = (

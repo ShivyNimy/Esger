@@ -100,7 +100,7 @@ fn file_named(low: &str, exts: &[&str], spaces: bool) -> Option<String> {
                     "make a ", "take a ", "create a ", "extract a ", "grab a ",
                     "a thumbnail of ", "thumbnail of ", "thumbnail de ", "una thumbnail de ",
                     "of ", "de ", "del ", "a ", "an ", "una ", "un ", "la ", "el ", "le ", "les ",
-                    "des ", "von ", "di ", "y ", "et ", "und ", "e ", "do ", "da ",
+                    "des ", "von ", "di ", "y ", "et ", "und ", "e ", "do ", "da ", "and ",
                 ]
                 .iter()
                 .find_map(|p| name.strip_prefix(p));
@@ -172,9 +172,22 @@ fn ext_of(name: &str) -> &str {
     name.rsplit('.').next().unwrap_or("")
 }
 
-fn second_named(low: &str, first: &str, exts: &[&str]) -> Option<String> {
-    let start = low.find(first).map(|p| p + first.len()).unwrap_or(0);
-    file_named(&low[start..], exts, true)
+fn all_named(low: &str, exts: &[&str], spaces: bool) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut rest = low;
+    loop {
+        let Some(name) = file_named(rest, exts, spaces) else { break };
+        if out.contains(&name) {
+            break;
+        }
+        out.push(name.clone());
+        let Some(pos) = rest.find(&name) else { break };
+        rest = &rest[pos + name.len()..];
+        if out.len() >= 5 {
+            break;
+        }
+    }
+    out
 }
 
 fn atempo_chain(factor: f64) -> String {
@@ -256,6 +269,23 @@ fn run_script(low: &str) -> Option<String> {
 fn video(low: &str) -> Option<String> {
     let input = file_named(low, &["mp4", "mov", "mkv", "avi", "webm", "m4v"], true);
     if let Some(input) = &input {
+        if has(low, &["extract frames", "frame sequence", "png frames", "frames from"]) {
+            let stem = base(input).rsplit_once('.').map(|(s, _)| s.to_string()).unwrap_or_else(|| base(input));
+            let dir = format!("{stem}_frames");
+            let cmd = format!("mkdir \"{dir}\"; ffmpeg -i \"{input}\" \"{dir}/frame_%04d.png\"");
+            return Some(terminal_script(
+                &cmd,
+                format!("Extracting frames from {input} into {dir} in Terminal."),
+            ));
+        }
+        if has(low, &["contact sheet", "contact-sheet", "thumbnail grid", "preview grid", "storyboard"]) {
+            let out = renamed(input, "_sheet", "jpg");
+            let cmd = format!("ffmpeg -i \"{input}\" -vf \"fps=1,scale=320:-1,tile=4x4\" -frames:v 1 \"{out}\"");
+            return Some(terminal_script(
+                &cmd,
+                format!("Making a contact sheet from {input} as {out} in Terminal."),
+            ));
+        }
         let converting = has(low, &["convert", "extract"]);
         let target = if low.contains("mp3") {
             Some("mp3")
@@ -401,6 +431,15 @@ fn video(low: &str) -> Option<String> {
             }
             if has(low, &["subtitle", "subtitles", "captions"]) {
                 if let Some(sub) = file_named(low, &["srt"], false) {
+                    if sub != *input && has(low, &["burn", "hardcode", "hard-code", "hard subtitles", "embedded subtitles"]) {
+                        let out = renamed(input, "_hardsub", "mp4");
+                        let subarg = if sub.contains(' ') { format!("subtitles='{sub}'") } else { format!("subtitles={sub}") };
+                        let cmd = format!("ffmpeg -i \"{input}\" -vf \"{subarg}\" -c:a copy \"{out}\"");
+                        return Some(terminal_script(
+                            &cmd,
+                            format!("Burning subtitles from {sub} into {input} as {out} in Terminal."),
+                        ));
+                    }
                     if sub != *input {
                         let out = renamed(input, "_subtitled", "mp4");
                         let cmd = format!("ffmpeg -i \"{input}\" -i \"{sub}\" -c copy -c:s mov_text \"{out}\"");
@@ -412,16 +451,61 @@ fn video(low: &str) -> Option<String> {
                 }
             }
             if has(low, &["join", "merge", "concat"]) {
-                if let Some(other) = second_named(low, input, &["mp4", "mov", "mkv", "avi", "webm", "m4v"]) {
-                    let out = renamed(input, "_joined", ext_of(input));
+                let files = all_named(low, &["mp4", "mov", "mkv", "avi", "webm", "m4v"], true);
+                if files.len() >= 2 {
+                    let out = renamed(&files[0], "_joined", ext_of(&files[0]));
+                    let inputs: Vec<String> = files.iter().map(|f| format!("-i \"{f}\"")).collect();
+                    let chain: Vec<String> = files.iter().enumerate().map(|(i, _)| format!("[{i}:v][{i}:a]")).collect();
                     let cmd = format!(
-                        "ffmpeg -i \"{input}\" -i \"{other}\" -filter_complex \"[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[v][a]\" -map \"[v]\" -map \"[a]\" \"{out}\""
+                        "ffmpeg {} -filter_complex \"{}concat=n={}:v=1:a=1[v][a]\" -map \"[v]\" -map \"[a]\" \"{out}\"",
+                        inputs.join(" "),
+                        chain.join(""),
+                        files.len()
                     );
+                    let second = if files.len() == 2 {
+                        files[1].clone()
+                    } else {
+                        format!("{} more", files.len() - 1)
+                    };
                     return Some(terminal_script(
                         &cmd,
-                        format!("Joining {input} and {other} into {out} in Terminal."),
+                        format!("Joining {} and {} into {} in Terminal.", files[0], second, out),
                     ));
                 }
+            }
+            if has(low, &["fade in", "fade out", "fade-in", "fade-out"]) {
+                let tokens = time_tokens(low);
+                let dur = tokens
+                    .iter()
+                    .position(|t| t.starts_with("second"))
+                    .and_then(|pos| if pos > 0 { seconds_of(&tokens[pos - 1]) } else { None })
+                    .unwrap_or(1.0);
+                let fade_in = low.contains("fade in") || low.contains("fade-in");
+                let fade_out = low.contains("fade out") || low.contains("fade-out");
+                let d = fmt_secs(dur);
+                let out_st = format!("$($d-{d})");
+                let mut vf: Vec<String> = Vec::new();
+                let mut af: Vec<String> = Vec::new();
+                if fade_in {
+                    vf.push(format!("fade=in:st=0:d={d}"));
+                    af.push(format!("afade=in:st=0:d={d}"));
+                }
+                if fade_out {
+                    vf.push(format!("fade=out:st={out_st}:d={d}"));
+                    af.push(format!("afade=out:st={out_st}:d={d}"));
+                }
+                let out = renamed(input, "_faded", ext_of(input));
+                let prefix = if fade_out {
+                    format!("$d = [double](ffprobe -v error -show_entries format=duration -of csv=p=0 \"{input}\"); ")
+                } else {
+                    String::new()
+                };
+                let cmd = format!(
+                    "{prefix}ffmpeg -i \"{input}\" -vf \"{}\" -af \"{}\" -c:v libx264 -preset veryfast -c:a aac \"{out}\"",
+                    vf.join(","),
+                    af.join(",")
+                );
+                return Some(terminal_script(&cmd, format!("Fading {input} into {out} in Terminal.")));
             }
             if has(low, &["louder", "boost the volume", "boost volume", "normalize the audio", "normalize audio"]) {
                 let out = renamed(input, "_loud", ext_of(input));
@@ -780,6 +864,28 @@ fn template(lang: Lang, low: &str, text: &str) -> Option<(String, String)> {
                         "class Person:\n    def __init__(self, name, age):\n        self.name = name\n        self.age = age\n\n    def describe(self):\n        return f\"{self.name} is {self.age}\"\n\n\nperson = Person(\"Asha\", 20)\nprint(person.describe())\n",
                     )
                 ))
+            } else if has(low, &["argparse", "command line", "command-line", "cli argument"]) {
+                Some((
+                    "cli".into(),
+                    code(
+                        "import argparse\n\n\ndef main():\n    parser = argparse.ArgumentParser(description=\"Greet someone by name.\")\n    parser.add_argument(\"name\", nargs=\"?\", default=\"world\", help=\"who to greet\")\n    args = parser.parse_args()\n    print(f\"Hello, {args.name}!\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+                    )
+                ))
+            } else if has(low, &["web server", "http server", "serve a page", "httpserver"]) {
+                Some((
+                    "server".into(),
+                    code(
+                        "from http.server import BaseHTTPRequestHandler, HTTPServer\n\n\nclass Handler(BaseHTTPRequestHandler):\n    def do_GET(self):\n        body = b\"<h1>Hello from Python</h1>\"\n        self.send_response(200)\n        self.send_header(\"Content-Type\", \"text/html\")\n        self.send_header(\"Content-Length\", str(len(body)))\n        self.end_headers()\n        self.wfile.write(body)\n\n\nif __name__ == \"__main__\":\n    print(\"Serving on http://localhost:8000\")\n    HTTPServer((\"localhost\", 8000), Handler).serve_forever()\n",
+                    )
+                ))
+            } else if low.contains("countdown") {
+                Some((
+                    "countdown".into(),
+                    code(&format!(
+                        "import time\n\nfor remaining in range(__N__, 0, -1):\n    print(remaining)\n    time.sleep(1)\nprint(\"Time's up!\")\n"
+                    ))
+                    .replace("__N__", &number.max(1).to_string()),
+                ))
             } else {
                 None
             }
@@ -1070,9 +1176,48 @@ fn project(low: &str, text: &str) -> Option<String> {
     }
 }
 
+
+/// Tests for a subject whose code Esger itself generates, so the test file stands alone:
+/// the function under test is included, and running the file checks it with plain asserts
+/// (the same file also works under pytest). Subjects it does not know stay refused.
+fn template_tests(lang: Lang, low: &str) -> Option<(String, String)> {
+    if lang != Lang::Python || !low.contains("test") {
+        return None;
+    }
+    let code = |s: &str| s.trim_matches('\n').to_string();
+    if low.contains("factorial") {
+        Some(("test_factorial".into(), code(
+            "def factorial(n):\n    if n <= 1:\n        return 1\n    return n * factorial(n - 1)\n\n\ndef test_factorial():\n    assert factorial(0) == 1\n    assert factorial(1) == 1\n    assert factorial(5) == 120\n\n\nif __name__ == \"__main__\":\n    test_factorial()\n    print(\"All factorial tests passed\")\n",
+        )))
+    } else if low.contains("bubble") || (low.contains("sort") && low.contains("test")) {
+        Some(("test_bubble_sort".into(), code(
+            "def bubble_sort(values):\n    result = list(values)\n    for i in range(len(result)):\n        for j in range(len(result) - i - 1):\n            if result[j] > result[j + 1]:\n                result[j], result[j + 1] = result[j + 1], result[j]\n    return result\n\n\ndef test_bubble_sort():\n    assert bubble_sort([5, 2, 9, 1, 7]) == [1, 2, 5, 7, 9]\n    assert bubble_sort([]) == []\n    assert bubble_sort([3]) == [3]\n\n\nif __name__ == \"__main__\":\n    test_bubble_sort()\n    print(\"All sort tests passed\")\n",
+        )))
+    } else if low.contains("fibonacci") {
+        Some(("test_fibonacci".into(), code(
+            "def fibonacci(n):\n    seq = []\n    a, b = 0, 1\n    for _ in range(n):\n        seq.append(a)\n        a, b = b, a + b\n    return seq\n\n\ndef test_fibonacci():\n    assert fibonacci(0) == []\n    assert fibonacci(7) == [0, 1, 1, 2, 3, 5, 8]\n\n\nif __name__ == \"__main__\":\n    test_fibonacci()\n    print(\"All fibonacci tests passed\")\n",
+        )))
+    } else if low.contains("prime") {
+        Some(("test_prime".into(), code(
+            "def is_prime(n):\n    if n < 2:\n        return False\n    for i in range(2, int(n ** 0.5) + 1):\n        if n % i == 0:\n            return False\n    return True\n\n\ndef test_is_prime():\n    assert is_prime(2)\n    assert is_prime(7)\n    assert not is_prime(9)\n    assert not is_prime(1)\n\n\nif __name__ == \"__main__\":\n    test_is_prime()\n    print(\"All prime tests passed\")\n",
+        )))
+    } else if low.contains("palindrome") {
+        Some(("test_palindrome".into(), code(
+            "def is_palindrome(text):\n    return text == text[::-1]\n\n\ndef test_is_palindrome():\n    assert is_palindrome(\"racecar\")\n    assert is_palindrome(\"\")\n    assert not is_palindrome(\"hello\")\n\n\nif __name__ == \"__main__\":\n    test_is_palindrome()\n    print(\"All palindrome tests passed\")\n",
+        )))
+    } else {
+        None
+    }
+}
+
 fn coding(text: &str, low: &str) -> Option<String> {
-    if word_in(low, "fix") || word_in(low, "debug") || has(low, &["tests for", "test my code", "pytest for", "unit tests for"]) {
-        return None; // fixing or testing unseen code by guessing would be worse than saying so
+    if word_in(low, "fix") || word_in(low, "debug") {
+        return None; // fixing unseen code by guessing would be worse than saying so
+    }
+    let lang = lang_of(low);
+    let tests = template_tests(lang, low);
+    if tests.is_none() && has(low, &["tests for", "test my code", "pytest for", "unit tests for"]) {
+        return None; // testing unseen code by guessing would be worse than saying so
     }
     let verb = has(low, &["write", "create", "make", "build", "generate", "develop"]);
     let context = has(
@@ -1086,7 +1231,7 @@ fn coding(text: &str, low: &str) -> Option<String> {
         return None;
     }
     let lang = lang_of(low);
-    let (stem, code) = template(lang, low, text)
+    let (stem, code) = tests.or_else(|| template(lang, low, text))
         .or_else(|| (verb && context).then(|| scaffold(lang, text)))?;
     let file = file_named(low, exts_of(lang), false).map(|f| base(&f)).unwrap_or_else(|| default_name(lang, &stem));
     let editor = if low.contains("notepad") { "notepad" } else { "VS Code" };
@@ -1183,5 +1328,20 @@ mod tests {
         assert!(reply("join first.mp4 and second.mp4").unwrap().contains("concat=n=2"));
         assert!(reply("make the audio louder in song.mp4").unwrap().contains("loudnorm"));
         assert!(reply("convert voice.mp4 to wav").unwrap().contains("-vn"));
+        assert!(reply("burn subtitles from subs.srt into movie.mp4").unwrap().contains("_hardsub.mp4"));
+        let sheet = reply("make a contact sheet of video.mp4").unwrap();
+        assert!(sheet.contains("tile=4x4") && sheet.contains("video_sheet.jpg"), "{sheet}");
+        let frames = reply("extract frames from video.mp4").unwrap();
+        assert!(frames.contains("video_frames") && frames.contains("frame_%04d.png"), "{frames}");
+        let fade = reply("fade in video.mp4 2 seconds").unwrap();
+        assert!(fade.contains("fade=in:st=0:d=2") && fade.contains("_faded.mp4"), "{fade}");
+        let faded_out = reply("fade out video.mp4").unwrap();
+        assert!(faded_out.contains("ffprobe") && faded_out.contains("fade=out"), "{faded_out}");
+        let joined = reply("join a.mp4, b.mp4 and c.mp4").unwrap();
+        assert!(joined.contains("concat=n=3") && joined.contains("c.mp4"), "{joined}");
+        let tests = reply("write tests for factorial in python").unwrap();
+        assert!(tests.contains("test_factorial.py") && tests.contains("def test_factorial"), "{tests}");
+        assert!(reply("write a command line program in python with argparse").unwrap().contains("argparse"));
+        assert!(reply("write a web server in python").unwrap().contains("HTTPServer"));
     }
 }

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
 from .desktop.base import Element, Window
 from .script import Action
@@ -175,6 +176,18 @@ def check(
             ):
                 return Check(REVIEW, f"Moving {_quote(focused.name)} to the Recycle Bin")
         return None
+
+    if verb == "projectwrite":
+        target = Path(action.text)
+        if target.exists():
+            return Check(REVIEW, f"Change {_quote(target.name)}?")
+        return None
+
+    if verb == "projectreplace":
+        return Check(REVIEW, f"Change {_quote(Path(action.text).name)}?")
+
+    if verb == "projectrun":
+        return Check(REVIEW, f"Run this command? {_quote(action.direction or 'tests')}")
 
     if verb == "open":
         what = action.text.strip().strip('"')

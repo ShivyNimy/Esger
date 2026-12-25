@@ -8,6 +8,7 @@ import sys
 from . import safety
 from .agent import Agent, Shape
 from .brains import make_brain
+from .brains.projectbrain import ProjectBrain
 from .desktop import open_desktop
 from .desktop.watcher import UserWatcher
 from .executor import Executor
@@ -48,13 +49,15 @@ class ConsoleFace:
 async def _work(task: str, settings: Settings) -> str:
     from .desktop.apps import known_folders
 
-    brain = make_brain(
-        settings.provider,
-        settings.key,
-        settings.models.get(settings.provider, ""),
-        settings.speed,
-        settings.url if settings.provider == "local" else "",
-        settings.local_sees,
+    brain = ProjectBrain(
+        make_brain(
+            settings.provider,
+            settings.key,
+            settings.models.get(settings.provider, ""),
+            settings.speed,
+            settings.url if settings.provider == "local" else "",
+            settings.local_sees,
+        )
     )
     folders = "\n".join(f"{name}: {path}" for name, path in known_folders().items())
     chosen = language_code(getattr(settings, "language", "auto"), "auto")

@@ -1,0 +1,193 @@
+"""Project-aware front end for Esger-2.5.
+
+Requests that need the real files (list/read/search a project, summarize code, create or
+change a file, run its tests or linter, open it in VS Code) are handled here with the
+deterministic tools in ``esger.project``, driven through the executor's ``project*`` verbs.
+Everything else goes to Esger-2.5 unchanged. No other model is involved either way.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import re
+from collections.abc import AsyncIterator
+from pathlib import Path
+
+from .. import project
+from .base import Message
+
+
+def _q(text: str) -> str:
+    """A string quoted for one script line (the parser unescapes it back)."""
+    return text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
+def _one_line(text: str, limit: int = 1400) -> str:
+    flat = " ".join(text.split())
+    return flat if len(flat) <= limit else flat[: limit - 1].rstrip() + "…"
+
+
+class ProjectBrain:
+    """Wraps Esger-2.5: project jobs first (multi-turn, via executor remarks), the rest delegated."""
+
+    def __init__(self, inner) -> None:
+        self.inner = inner
+        self._pending: project.Intent | None = None
+        self._last_path = ""
+        self._last_file = ""
+
+    def __getattr__(self, name: str):  # label, hears, sees, eyes, ... come from the wrapped brain
+        return getattr(self.__dict__["inner"], name)
+
+    async def warm_up(self) -> None:
+        await self.inner.warm_up()
+
+    async def close(self) -> None:
+        await self.inner.close()
+
+    async def stream(self, system: str, messages: list[Message]) -> AsyncIterator[str]:
+        if not hasattr(self.inner, "reply"):
+            async for chunk in self.inner.stream(system, messages):
+                yield chunk
+            return
+        yield await asyncio.to_thread(self.reply, messages)
+
+    def reply(self, messages: list[Message]) -> str:
+        turn = messages[-1]
+        asked = turn.asked[-1] if turn.asked else ""
+        if self._pending is not None:
+            script = self._finish(turn.news or "")
+            if script is not None:
+                return script
+        if asked:
+            intent = project.parse_intent(asked, self._last_path, self._last_file)
+            if intent is not None:
+                self._pending = intent
+                if intent.kind in ("list", "search", "run", "open"):
+                    self._last_path = intent.path
+                else:
+                    self._last_file = intent.path
+                    self._last_path = str(Path(intent.path).parent) or self._last_path
+                return self._script(intent)
+        return self.inner.reply(messages)
+
+    # -- the two turns of a project job ---------------------------------------------------
+
+    def _script(self, intent: project.Intent) -> str:
+        path = _q(intent.path)
+        if intent.kind == "list":
+            return f'projectlist "{path}"\n'
+        if intent.kind in ("read", "summarize"):
+            return f'projectread "{path}"\n'
+        if intent.kind == "search":
+            return f'projectsearch "{path}" "{_q(intent.needle)}"\n'
+        if intent.kind == "write":
+            mode = " append" if intent.mode == "append" else ""
+            body = re.sub(r"(?m)^>>>$", "> > >", intent.content)
+            return f'projectwrite "{path}"{mode} <<<\n{body}\n>>>\n'
+        if intent.kind == "replace":
+            return f'projectreplace "{path}" "{_q(intent.old)}" "{_q(intent.new)}"\n'
+        if intent.kind == "run":
+            return f'projectrun "{path}" "{_q(intent.arg)}"\n'
+        if intent.kind == "open":
+            return f'projectopen "{path}" {intent.arg}\n'
+        return "done I couldn't finish that.\n"
+
+    def _finish(self, news: str) -> str | None:
+        intent = self._pending
+        assert intent is not None
+        if "FAILED" in news or "NOT UNDERSTOOD" in news:
+            self._pending = None
+            return "done I couldn't finish that. Try asking in a different way.\n"
+        path = intent.path
+        name = Path(path).name
+
+        def end(lines: list[str]) -> str:
+            self._pending = None
+            return "\n".join(lines) + "\n"
+
+        if intent.kind == "list":
+            match = re.search(r"PROJECT_LIST (\d+)\n(.*)", news, re.S)
+            if not match:
+                return None
+            body = match.group(2).strip()
+            return end([f"say {_one_line(body)}", f"done Done — I listed {match.group(1)} items in {path}."])
+
+        if intent.kind in ("read", "summarize"):
+            match = re.search(r"PROJECT_READ (\d+) (\d+)\n(.*)", news, re.S)
+            if not match:
+                return None
+            content = match.group(3)
+            if intent.kind == "summarize":
+                summary = project.summarize_text(content, Path(path))
+                return end([f"say {_one_line(summary, 1100)}", f"done Done — I read {name} and summed up its code."])
+            first = " | ".join(line.strip() for line in content.splitlines()[:10] if line.strip())
+            return end(
+                [
+                    f"say First lines of {name}: {_one_line(first, 1100)}",
+                    f"done Done — I read {name} ({match.group(2)} lines).",
+                ]
+            )
+
+        if intent.kind == "search":
+            match = re.search(r"PROJECT_SEARCH (\d+)\n(.*)", news, re.S)
+            if not match:
+                return None
+            hits = " · ".join(match.group(2).strip().splitlines()[:25])
+            return end(
+                [
+                    f"say {_one_line(hits)}" if hits else f"say No matches for {intent.needle}.",
+                    f"done Done — I found {match.group(1)} matches for “{intent.needle}” in {path}.",
+                ]
+            )
+
+        if intent.kind == "write":
+            match = re.search(r"PROJECT_WROTE (\d+)(?:\s+(\S+))?", news)
+            if not match:
+                return None
+            lines = []
+            if match.group(2):
+                lines.append(f"say I saved a backup of the previous version as {match.group(2)}.")
+            lines.append(f"done Done — I wrote {name} ({match.group(1)} bytes).")
+            return end(lines)
+
+        if intent.kind == "replace":
+            match = re.search(r"PROJECT_REPLACED (\d+)(?:\s+(\S+))?", news)
+            if not match:
+                return None
+            lines = []
+            if match.group(2):
+                lines.append(f"say I saved a backup of the previous version as {match.group(2)}.")
+            lines.append(f"done Done — I replaced {match.group(1)} places in {name}.")
+            return end(lines)
+
+        if intent.kind == "run":
+            match = re.search(r"PROJECT_RUN (ok|failed) (-?\d+) ([^\n]*)\n(.*)", news, re.S)
+            if not match:
+                return None
+            passed = match.group(1) == "ok"
+            tail = " · ".join(match.group(4).strip().splitlines()[-12:])
+            lines = [f"say {_one_line(tail, 1200)}"] if tail else []
+            if intent.arg.startswith("lint:"):
+                tool = intent.arg.split(":", 1)[1] or "ruff"
+                lines.append(
+                    f"done Done — I checked {path} with {tool}."
+                    if passed
+                    else f"done The check with {tool} failed in {path}. You can see the output above."
+                )
+            else:
+                lines.append(
+                    f"done Done — the tests passed in {path}."
+                    if passed
+                    else f"done The tests failed in {path}. You can see the output above."
+                )
+            return end(lines)
+
+        if intent.kind == "open":
+            match = re.search(r"PROJECT_OPENED (.+)", news)
+            if not match:
+                return None
+            return end([f"done Done — I opened {path} in VS Code."])
+
+        self._pending = None
+        return None

@@ -52,6 +52,24 @@ def phrase(action: Action, name: str = "") -> str:
         return f"Dragging {what or 'this'}{onto}"
     if verb == "wait":
         return f"Waiting for {_short(action.text)}" if action.text and not action.direction else "Waiting"
+    if verb in (
+        "projectlist",
+        "projectread",
+        "projectsearch",
+        "projectwrite",
+        "projectreplace",
+        "projectrun",
+        "projectopen",
+    ):
+        return {
+            "projectlist": "Listing the files",
+            "projectread": "Reading the file",
+            "projectsearch": "Searching the project",
+            "projectwrite": "Writing the file",
+            "projectreplace": "Changing the file",
+            "projectrun": "Running the checks",
+            "projectopen": "Opening it",
+        }[verb]
     return {
         "read": "Reading the text",
         "zoom": "Looking closer",

@@ -42,6 +42,7 @@ class Action:
     direction: str = ""
     chords: tuple[tuple[str, ...], ...] = ()
     color: str = ""
+    body: str = ""  # file contents for projectwrite, the replacement text for projectreplace
     points: tuple[Target, ...] = field(default=())
 
 
@@ -96,6 +97,7 @@ _VERB_ALIASES = {
 VERBS = {
     "say", "open", "focus", "click", "double", "right", "middle", "move", "drag", "scroll", "type", "fill", "paste",
     "press", "wait", "read", "look", "zoom", "draw", "clear", "ask", "confirm", "done", "heard", "timer",
+    "projectlist", "projectread", "projectsearch", "projectwrite", "projectreplace", "projectrun", "projectopen",
 }  # fmt: skip
 
 _TOKEN = re.compile(
@@ -363,6 +365,47 @@ def _build(verb: str, line: str, args: _Args) -> Item:
             return Bad(line, 'use: timer <seconds> "what for"')
         return done(seconds=seconds, text=args.string() or "")
 
+    if verb in ("projectlist", "projectread"):
+        path = args.string()
+        return done(text=path) if path else Bad(line, "say the path in quotes")
+
+    if verb == "projectopen":
+        path = args.string()
+        if not path:
+            return Bad(line, "say the path in quotes")
+        return done(text=path, direction=args.word("vscode") or "")
+
+    if verb == "projectrun":
+        path = args.string()
+        if not path:
+            return Bad(line, "say the folder in quotes")
+        return done(text=path, direction=args.string() or "tests")
+
+    if verb == "projectsearch":
+        path = args.string()
+        needle = args.string()
+        if not path or not needle:
+            return Bad(line, 'use: projectsearch "folder" "text"')
+        return done(text=path, direction=needle)
+
+    if verb == "projectreplace":
+        path = args.string()
+        old = args.string()
+        new = args.string()
+        if not path or old is None or new is None:
+            return Bad(line, 'use: projectreplace "file" "old text" "new text"')
+        return done(text=path, direction=old, body=new)
+
+    if verb == "projectwrite":
+        path = args.string()
+        if not path:
+            return Bad(line, 'use: projectwrite "file" <<< ... >>>')
+        mode = "append" if args.word("append") else "write"
+        body = args.string()
+        if body is not None:
+            return done(text=path, direction=mode, body=body)
+        return Action(verb, line, text=path, direction=mode)
+
     if verb == "read":
         return Action(verb, line, target=args.target() if args else None)
 
@@ -424,15 +467,26 @@ class ScriptParser:
             action, lines = self._block
             if line.strip() == ">>>":
                 self._block = None
-                action.text = "\n".join(lines)
+                if action.verb == "projectwrite":
+                    action.body = "\n".join(lines)
+                else:
+                    action.text = "\n".join(lines)
                 return action
             lines.append(line)
             return None
         # A block of text:  paste [into <target>] <<<  ...lines...  >>>
-        m = re.match(r"^\s*(type|paste)\b(?P<args>.*?)<<<\s*$", line, re.I)
+        # projectwrite "path" [append] <<< ...lines... >>> carries the file contents instead.
+        m = re.match(r"^\s*(type|paste|projectwrite)\b(?P<args>.*?)<<<\s*$", line, re.I)
         if m:
+            verb = m[1].lower()
             args = _Args(_tokens(m["args"]) or [])
-            target = args.target() if args.word("into", "in") else None
-            self._block = (Action(m[1].lower(), line.strip().removesuffix("<<<").strip(), target=target), [])
+            if verb == "projectwrite":
+                path = args.string() or ""
+                mode = "append" if args.word("append") else "write"
+                action = Action(verb, line.strip().removesuffix("<<<").strip(), text=path, direction=mode)
+            else:
+                target = args.target() if args.word("into", "in") else None
+                action = Action(verb, line.strip().removesuffix("<<<").strip(), target=target)
+            self._block = (action, [])
             return None
         return parse_line(line)
