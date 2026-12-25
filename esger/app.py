@@ -22,7 +22,7 @@ from .brains import Brain, BrainError, Message, Part, make_brain
 from .brains.check import check as try_model
 from .brains.openai import transcribe
 from .desktop import DesktopError, open_desktop
-from .desktop.base import Rect
+from .desktop.base import Cancel, Rect
 from .executor import Executor
 from .phrases import chord, phrase
 from .script import Action
@@ -39,7 +39,6 @@ FIRST_RUN = (
     "For powerful coding help, Esger is set to Claude Fable 5.2. Add your Anthropic API key in Settings to use it; "
     "API usage is paid. You can switch to Esger-1.0 for simple offline commands without a key."
 )
-NO_EARS = "Listening needs Gemini or OpenAI. With this model, click the text box and press Win+H to dictate."
 
 
 class QtFace(QObject):
@@ -282,9 +281,21 @@ class App(QObject):
         elif not self._ready():
             self.panel.mic.setChecked(False)
         elif self.settings.provider not in ("gemini", "openai"):
-            self._voice_failed(NO_EARS)
+            self._dictate()  # the built-in models can't transcribe a recording; Windows can listen instead
         else:
             self.listener.start()
+
+    def _dictate(self) -> None:
+        """Let Windows do the listening: focus the text box and press Win+H, its dictation shortcut.
+        What is said lands in the box as text, and Enter submits it as usual."""
+        self.panel.mic.setChecked(False)
+        self.panel.input.setFocus()
+        try:
+            self.desktop.press(("win", "h"), Cancel())
+        except DesktopError:
+            self._voice_failed("Windows dictation didn't start. Click the text box and press Win+H to dictate.")
+            return
+        self.panel.add_line("info", "Windows is listening — speak, then press Enter. Press Esc to stop it.")
 
     def _voice_failed(self, message: str) -> None:
         self.panel.mic.setChecked(False)

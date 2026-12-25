@@ -197,6 +197,15 @@ def test_speech(make):
     assert not app.listener.on
 
 
+def test_the_microphone_dictates_with_windows_when_the_model_has_no_ears(make):
+    """With a built-in model the mic button focuses the text box and presses Win+H for you."""
+    app = make(settings=Settings("esger2", {}, resume_after=0.2, review_seconds=1))
+    app.panel.mic.setChecked(True)
+    assert not app.listener.on and not app.panel.mic.isChecked()
+    assert ("press", "win", "h") in app.desk.log
+    assert "Windows is listening" in app.panel.reply.lines[-1]
+
+
 def test_drawings_go_away_when_the_screen_underneath_changes(make):
     app = make('open "notepad"\ndraw circle "Text editor" "Write here"\ndone Look at the circle.')
     type_in(app, "where do I write?")
