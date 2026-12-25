@@ -135,7 +135,9 @@ def news_turn(asked, news):
 def test_the_brain_wrapper_drives_a_project_job(proj):
     brain = ProjectBrain(FakeInner())
     script = brain.reply([Message("user", asked=[f'list files in "{proj}"'])])
-    assert script.startswith(f'projectlist "{proj}"')
+    # The script doubles backslashes; parsing it gives the real path back (important on Windows).
+    action = ScriptParser().feed(script)[0]
+    assert (action.verb, action.text) == ("projectlist", str(proj))
     script = brain.reply(
         news_turn("again", "All ran.\nPROJECT_LIST 3\nmain.py (9 bytes)\nREADME.md (2 bytes)\ntest_main.py (3 bytes)")
     )
@@ -153,7 +155,8 @@ def test_the_brain_wrapper_reports_test_results(proj):
     brain2.reply([Message("user", asked=[f'list files in "{proj}"'])])
     brain2.reply(news_turn("x", "PROJECT_LIST 3\na\nb\nc"))
     script = brain2.reply([Message("user", asked=["run the tests"])])
-    assert f'projectrun "{proj}" "tests"' in script
+    action = ScriptParser().feed(script)[0]
+    assert (action.verb, action.text, action.direction) == ("projectrun", str(proj), "tests")
     script = brain2.reply(news_turn("x", "PROJECT_RUN failed 1 python -m pytest -q\n1 failed in 0.2s"))
     assert "The tests failed in" in script
 
