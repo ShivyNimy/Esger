@@ -27,9 +27,9 @@ _ROLE_KIN = [
 
 
 class Reader(Protocol):
-    """Reads the text on a picture: each line, and where on the desktop it is."""
+    """Reads a picture of the screen: lines of text and button pictures, with their places."""
 
-    def read(self, frame: Frame) -> list[tuple[str, Rect]]: ...
+    def see(self, frame: Frame) -> tuple[list[tuple[str, Rect]], list[tuple[str, Rect]]]: ...
 
 
 FIRST_READ = 1_000_000  # numbers for what was read off the picture start here, far above those of real controls
@@ -172,8 +172,10 @@ class Executor:
         if area.width < 20 or area.height < 20:
             return []
         frame = self.desktop.grab(max(area.width, area.height), area)
+        see = getattr(self.reader, "see", None)
+        texts, icons = see(frame) if see else (self.reader.read(frame), [])
         found = []
-        for text, rect in self.reader.read(frame):
+        for text, rect in texts:
             wanted = _norm(text)
             if self.desktop.is_own(self.desktop.window_at(*rect.center)):
                 continue
@@ -183,6 +185,16 @@ class Executor:
             number = self._read_ids.setdefault((text, rect), FIRST_READ + len(self._read_ids))
             # Not "text": safety.py doesn't take that for something that can be pressed, and this may well be a button.
             found.append(Element(number, "custom", text, rect, hwnd=window.hwnd))
+        for name, rect in icons:
+            if self.desktop.is_own(self.desktop.window_at(*rect.center)):
+                continue
+            if any(e.rect.contains(*rect.center) for e in found):
+                continue  # the picture was read as text already; don't add it twice
+            known = (e for e in snapshot.elements if e.rect.contains(*rect.center) and e.rect.height < 4 * rect.height)
+            if any(_norm(name) in _norm(f"{e.name} {e.value}") for e in known):
+                continue
+            number = self._read_ids.setdefault((name, rect), FIRST_READ + len(self._read_ids))
+            found.append(Element(number, "button", name, rect, hwnd=window.hwnd))
         return found
 
     def observe(self, vision: bool = True) -> View:

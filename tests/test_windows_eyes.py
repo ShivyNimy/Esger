@@ -92,6 +92,21 @@ async def test_it_uses_a_window_that_only_shows_a_picture(desk, painted, tmp_pat
     assert log.read_text().split("\n")[:3] == ["Options", "Sound", "Back"], said
 
 
+async def test_it_presses_buttons_that_only_show_pictures(desk, painted, tmp_path):
+    log = tmp_path / "icons.txt"
+    log.touch()
+    painted("icons", log)
+    executor = Executor(desk)
+    executor.reader = make_brain("esger2", "").eyes
+    view = executor.observe(False)
+    executor.reader.close()
+    names = [e.name for e in view.snapshot.elements if e.id >= FIRST_READ]
+    print(f"\n[measure] buttons seen from their pictures alone: {names}")
+    said = await run(desk, "open settings, then search, then delete, then home")
+    desk.grab().image.save(ART / "icons.png")
+    assert log.read_text().split("\n")[:4] == ["Settings", "Search", "Delete", "Home"], said
+
+
 async def test_it_types_in_a_window_that_only_shows_a_picture(desk, painted, tmp_path):
     log = tmp_path / "typed.txt"
     log.touch()

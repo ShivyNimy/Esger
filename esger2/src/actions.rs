@@ -77,13 +77,13 @@ pub const ASKS: &[(&str, &str, &str)] = &[
     ("GOOGLE", "What should I search for?", "search"),
     ("NAME", "What should I call the file?", "name"),
 ];
-const NOTE: &str = "# esger-2.4 next: ";
+const NOTE: &str = "# esger-2.5 next: ";
 /// What to look further down for, if the script fails because it isn't on the screen.
-const SEEK: &str = "# esger-2.4 seek: ";
+const SEEK: &str = "# esger-2.5 seek: ";
 const HELP: &str = "Ask me things like: open notepad and write hello, save it as notes; search YouTube for lofi; volume up; \
     click the second Delete; open Wi-Fi settings; what is 15% of 2400; keep clicking next until you see finish; what's on my screen.";
-const WHO: &str = "I'm Esger-2.4, a small model made for Esger. I run on this PC, offline, and handle simple commands.";
-pub const CANT: &str = "Sorry, I can't do that one. I'm Esger-2.4, a small model for simple commands, like “open notepad and \
+const WHO: &str = "I'm Esger-2.5, a small model made for Esger. I run on this PC, offline, and handle simple commands.";
+pub const CANT: &str = "Sorry, I can't do that one. I'm Esger-2.5, a small model for simple commands, like “open notepad and \
     write hello”. For bigger jobs, choose another model in Settings.";
 pub const UNSURE: &str =
     "I'm not sure what you meant. Try saying it more simply, like “open chrome” or “search for train tickets”.";

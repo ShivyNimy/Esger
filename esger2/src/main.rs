@@ -1,7 +1,7 @@
 use esger2::brain::{reply, Turn};
 use esger2::commands::shown;
 use esger2::data::{Maker, Rng};
-use esger2::eyes::{Eyes, Picture, Reader};
+use esger2::eyes::{Eyes, Line, Picture, Reader};
 use esger2::json::{text, Json};
 use esger2::net::Model;
 use esger2::screen::Screen;
@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 const USAGE: &str = "\
-Esger-2.4, a small desktop-control model
+Esger-2.5, a small desktop-control model
 
   esger2 ask \"open notepad and write hello\" [--screen file]   what it understood, and the script it would run
   esger2 serve                                                one JSON request per line in, one JSON reply per line out
@@ -73,11 +73,13 @@ fn look() -> std::io::Result<()> {
         let (w, h) = (parts.next().flatten().ok_or_else(bad)?, parts.next().flatten().ok_or_else(bad)?);
         let mut px = vec![0; w * h];
         input.read_exact(&mut px)?;
-        let lines = eyes.read(&Picture { w, h, px }).into_iter().map(|l| {
+        let (lines, icons) = eyes.read_all(&Picture { w, h, px });
+        let row = |l: &Line, kind: f64| {
             let p = [l.place.left, l.place.top, l.place.right, l.place.bottom].map(|n| Json::Number(n as f64));
-            Json::List([text(l.text)].into_iter().chain(p).collect())
-        });
-        writeln!(out, "{}", Json::List(lines.collect()))?;
+            Json::List([text(l.text.clone())].into_iter().chain(p).chain([Json::Number(kind)]).collect())
+        };
+        let rows = lines.iter().map(|l| row(l, 0.0)).chain(icons.iter().map(|l| row(l, 1.0)));
+        writeln!(out, "{}", Json::List(rows.collect()))?;
         out.flush()?;
         head.clear();
     }
@@ -170,7 +172,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 threads: number(args, "--threads", cores)?.max(1),
                 from: option(args, "--from").map(std::fs::read).transpose().map_err(io)?,
             };
-            let out = option(args, "--out").map_or_else(|| root().join("esger2/esger-2.4.bin"), PathBuf::from);
+            let out = option(args, "--out").map_or_else(|| root().join("esger2/esger-2.5.bin"), PathBuf::from);
             train::train(&o, &out, &root()).map_err(io)?;
         }
         Some("look") => look().map_err(io)?,
@@ -183,12 +185,13 @@ fn run(args: &[String]) -> Result<(), String> {
             };
             for round in ["first look", "second look"] {
                 let start = Instant::now();
-                let lines = eyes.read(&picture);
+                let (lines, icons) = eyes.read_all(&picture);
                 let took = start.elapsed().as_secs_f64() * 1e3;
                 if round == "first look" {
                     lines.iter().for_each(|l| println!("{},{} {}x{} {:.2} {}", l.place.left, l.place.top, l.place.w(), l.place.h(), l.sure, l.text));
+                    icons.iter().for_each(|l| println!("{},{} {}x{} {:.2} icon: {}", l.place.left, l.place.top, l.place.w(), l.place.h(), l.sure, l.text));
                 }
-                eprintln!("{round}: {} lines in {took:.1} ms", lines.len());
+                eprintln!("{round}: {} lines, {} icons in {took:.1} ms", lines.len(), icons.len());
             }
         }
         Some("eyes-sheet") => {
@@ -200,14 +203,14 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("words-train") => {
             let need = |name: &str| option(&args, name).map(PathBuf::from).ok_or(format!("{name} is needed"));
             let made = meaning_train::make(&need("--wordnet")?, &need("--moby")?).map_err(|e| e.to_string())?;
-            let out = option(&args, "--out").unwrap_or("esger2/esger-2.4-words.bin");
+            let out = option(&args, "--out").unwrap_or("esger2/esger-2.5-words.bin");
             std::fs::write(out, made).map_err(|e| format!("{out}: {e}"))?;
         }
         Some("near") => {
             let word = args.get(1).ok_or("which word?")?;
             println!("{}", meaning::Words::built_in().neighbours(word, 20_000, 16).join(", "));
         }
-        Some("licences") => println!("{}", meaning::LICENCE),
+        Some("licences") => println!("{}\n\n{}", meaning::LICENCE, esger2::icons::LICENCE),
         Some("eyes-train") => {
             let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
             let o = eyes_train::Options {
@@ -217,7 +220,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 threads: number(args, "--threads", cores)?.max(1),
             };
             let start = option(args, "--weights").map(|p| Reader::from_bytes(&std::fs::read(p).map_err(io)?)).transpose()?;
-            let out = option(args, "--out").map_or_else(|| root().join("esger2/esger-2.4-eyes.bin"), PathBuf::from);
+            let out = option(args, "--out").map_or_else(|| root().join("esger2/esger-2.5-eyes.bin"), PathBuf::from);
             eyes_train::train(&o, Path::new(option(args, "--fonts").ok_or("--fonts folder?")?), &out, start).map_err(io)?;
         }
         _ => println!("{USAGE}"),

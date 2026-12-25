@@ -1,8 +1,11 @@
-//! Reads text off a picture of the screen, for apps that don't tell Windows what is in them.
+//! Reads text, and button pictures, off a picture of the screen, for apps that don't tell
+//! Windows what is in them.
 //!
 //! Lines of text are found by plain rules: letters are small patches of strong contrast in a row. A small
 //! network of our own, trained on text drawn in many fonts, then reads each line. Lines that were
 //! read before are remembered, so a second look at a screen only costs what has changed.
+//! Shapes that are not text are matched against drawings of common button pictures
+//! (crate::icons) and reported with the name of the button they show.
 
 use crate::kernel::{hard_swish, matmul, norm_row, softmax, view};
 use crate::net::{from_half, to_half};
@@ -69,7 +72,7 @@ const EDGE: i32 = 20;
 const TALLEST: usize = 80;
 
 /// Pixels next to a strong change, leaving out long straight lines: borders, underlines, scroll bars.
-fn edges(p: &Picture) -> Vec<bool> {
+pub(crate) fn edges(p: &Picture) -> Vec<bool> {
     const LONG: usize = 44;
     let (w, h) = (p.w, p.h);
     let mut ink = vec![false; w * h];
@@ -119,7 +122,12 @@ fn root(parent: &mut [u32], mut a: u32) -> u32 {
 }
 
 /// Patches of edges that touch, or nearly do: letters, icons and other small things.
-fn patches(p: &Picture, ink: &[bool]) -> Vec<Place> {
+pub(crate) fn patches(p: &Picture, ink: &[bool]) -> Vec<Place> {
+    components(p, ink).into_iter().filter(|b| b.h() <= TALLEST).collect()
+}
+
+/// Every patch, however tall: icon finding needs the big ones that letters never are.
+pub(crate) fn components(p: &Picture, ink: &[bool]) -> Vec<Place> {
     let mut parent: Vec<u32> = Vec::new();
     let mut places: Vec<Place> = Vec::new();
     let (mut before, mut now): (Vec<(usize, usize, u32)>, Vec<_>) = (Vec::new(), Vec::new());
@@ -152,7 +160,7 @@ fn patches(p: &Picture, ink: &[bool]) -> Vec<Place> {
         std::mem::swap(&mut before, &mut now);
     }
     let whole = (0..parent.len()).filter(|i| parent[*i] == *i as u32).map(|i| places[i]);
-    whole.filter(|b| b.h() <= TALLEST && b.w() >= 2 && b.h() >= 2).collect()
+    whole.filter(|b| b.w() >= 2 && b.h() >= 2).collect()
 }
 
 /// Do these two belong to one line of text? `reach` is how far apart they may be, for their height.
@@ -185,7 +193,12 @@ pub fn find_lines(p: &Picture) -> Vec<Place> {
     if p.w < 4 || p.h < 4 {
         return Vec::new();
     }
-    let mut lines = patches(p, &edges(p));
+    lines_from(p, patches(p, &edges(p)))
+}
+
+/// Where the lines are, given the patches they are made of.
+fn lines_from(p: &Picture, seed: Vec<Place>) -> Vec<Place> {
+    let mut lines = seed;
     // Letters into words first, then words into lines: what is close belongs together before what is further away.
     let mut reaches = [0.22, 0.45, 0.75].into_iter();
     let mut reach = reaches.next().unwrap();
@@ -466,11 +479,19 @@ impl Eyes {
     }
 
     pub fn built_in() -> Eyes {
-        Eyes::new(Reader::from_bytes(include_bytes!("../esger-2.4-eyes.bin")).expect("the built-in eyes are damaged"))
+        Eyes::new(Reader::from_bytes(include_bytes!("../esger-2.5-eyes.bin")).expect("the built-in eyes are damaged"))
     }
 
     pub fn read(&self, p: &Picture) -> Vec<Line> {
-        let places = find_lines(p);
+        self.read_all(p).0
+    }
+
+    /// Lines of text, and button pictures with their names, found in the same look.
+    pub fn read_all(&self, p: &Picture) -> (Vec<Line>, Vec<Line>) {
+        let ink = edges(p);
+        let parts = components(p, &ink);
+        let seed: Vec<Place> = parts.iter().copied().filter(|b| b.h() <= TALLEST).collect();
+        let places = lines_from(p, seed);
         let strips: Vec<(u64, Vec<f32>)> = places.iter().map(|b| {
             let s = strip(p, b);
             let mut h = std::hash::DefaultHasher::new();
@@ -499,11 +520,17 @@ impl Eyes {
             out
         });
         known.extend(read);
-        places.into_iter().zip(&strips).filter_map(|(place, (key, _))| {
+        let lines: Vec<Line> = places.iter().zip(&strips).filter_map(|(place, (key, _))| {
             let (text, sure) = &known[key];
             let legible = *sure >= LEGIBLE && text.chars().any(char::is_alphanumeric);
-            legible.then(|| Line { text: text.clone(), sure: *sure, place })
-        }).collect()
+            legible.then(|| Line { text: text.clone(), sure: *sure, place: *place })
+        }).collect();
+        let text_places: Vec<Place> = lines.iter().map(|l| l.place).collect();
+        let icons = crate::icons::find_icons(p, &parts, &text_places)
+            .into_iter()
+            .map(|i| Line { text: i.name.to_string(), sure: i.sure, place: i.place })
+            .collect();
+        (lines, icons)
     }
 }
 

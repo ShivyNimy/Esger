@@ -385,7 +385,7 @@ impl Model {
 
     /// The model that ships inside this program.
     pub fn built_in() -> Model {
-        Model::from_bytes(include_bytes!("../esger-2.4.bin")).expect("the built-in weights are damaged")
+        Model::from_bytes(include_bytes!("../esger-2.5.bin")).expect("the built-in weights are damaged")
     }
 
     pub fn from_bytes(data: &[u8]) -> Result<Model, String> {

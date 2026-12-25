@@ -6,7 +6,7 @@ import pytest
 
 from esger.agent import Agent
 from esger.brains import BrainError
-from esger.desktop.base import DesktopError
+from esger.desktop.base import DesktopError, Rect
 from esger.executor import Executor
 from tests.fakes import FakeBrain, FakeDesktop, FakeFace
 
@@ -69,6 +69,27 @@ async def test_numbers_and_points_hit_the_right_control():
     agent, desk, _, _ = make('open "mail"\nlook\n', lambda m: f"click {number(m, 'Message')}\nclick 130,392\n", "done")
     await ask(agent)
     assert [e[1] for e in desk.log if e[0] == "click"] == ["Message", "Send"]
+
+
+def test_a_button_picture_read_off_the_screen_becomes_a_button():
+    desk = FakeDesktop()
+    desk.page = "mail"
+    executor = Executor(desk)
+
+    class StubReader:
+        """Pictures read off the screen: one line of words, one button with only a picture on it."""
+
+        def see(self, frame):
+            return [("Hello", Rect(50, 50, 140, 80))], [("Settings", Rect(300, 50, 348, 98))]
+
+        def read(self, frame):
+            return self.see(frame)[0]
+
+    executor.reader = StubReader()
+    by_name = {e.name: e for e in executor._snapshot(read=True).elements}
+    assert by_name["Settings"].role == "button"
+    assert by_name["Settings"].rect == Rect(300, 50, 348, 98)
+    assert by_name["Hello"].role == "custom"
 
 
 @pytest.mark.parametrize("jump", [20, 60, 300])

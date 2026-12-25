@@ -56,7 +56,7 @@ impl Words {
 
     pub fn built_in() -> &'static Words {
         static WORDS: OnceLock<Words> = OnceLock::new();
-        WORDS.get_or_init(|| Words::read(include_bytes!("../esger-2.4-words.bin")).expect("the word table is broken"))
+        WORDS.get_or_init(|| Words::read(include_bytes!("../esger-2.5-words.bin")).expect("the word table is broken"))
     }
 
     pub fn find(&self, text: &str) -> Vec<u32> {
