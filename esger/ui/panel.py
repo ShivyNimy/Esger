@@ -292,6 +292,7 @@ class Panel(QWidget):
         self.pinned = False  # there are drawings on screen; the reply stays until the user closes it
         self.closed_by_user = False  # closed with the cross; a late "Stopped." must not pop it back open
         self.dictating = False  # Windows dictation is typing into the box; send it when it pauses
+        self.hearing = False  # the built-in Windows recognizer is listening (not dictation)
         self._ignore_escape = False  # swallow the Esc sent to stop Windows dictation
         self._answer = None
         self._ends = 0.0
@@ -534,6 +535,10 @@ class Panel(QWidget):
             self._dictation_timer.stop()
             self._dictation_watch.stop()
 
+    def set_hearing(self, on: bool) -> None:
+        """True while the built-in Windows recognizer listens; Esc stops it like dictation."""
+        self.hearing = on
+
     def ignore_escape(self) -> None:
         """Swallow the next Esc key event: the one sent to stop Windows dictation, not a real request to close."""
         self._ignore_escape = True
@@ -586,9 +591,10 @@ class Panel(QWidget):
             self._ignore_escape = False
             return
         if event.key() == Qt.Key.Key_Escape and not self.busy:
-            if self.dictating:
+            if self.dictating or self.hearing:
                 self.dictation_cancelled.emit()
             self.dictation(False)
+            self.set_hearing(False)
             if self.input.text():
                 self.input.clear()
             else:

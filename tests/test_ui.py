@@ -10,7 +10,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QApplication
 
@@ -61,6 +61,45 @@ class PretendListener:
         self.on = False
 
 
+class PretendRecognizer:
+    """The Windows recognizer, pretending. Unavailable by default, so Win+H dictation takes over."""
+
+    def __init__(self, on_text, on_error, **kwargs) -> None:
+        self._on_text, self._on_error = on_text, on_error
+        self.on = False
+        self.mode = "unavailable"  # or "ok" (hears next_text) / "timeout" (hears nobody)
+        self.next_text = ""
+        self.languages = lambda: ()
+
+    def start(self):
+        if self.mode == "ok":
+            self.on = True
+            if self.next_text:
+                text, self.next_text = self.next_text, ""
+                QTimer.singleShot(0, lambda: self._deliver(text))
+        elif self.mode == "timeout":
+            self.on = True
+            QTimer.singleShot(0, lambda: self._fail("timeout"))
+        else:
+            self._fail("unavailable")
+        return True
+
+    def _deliver(self, text) -> None:
+        self.on = False
+        self._on_text(text)
+
+    def _fail(self, kind) -> None:
+        self.on = False
+        self._on_error(kind, "pretend")
+
+    def stop(self) -> None:
+        self.on = False
+
+    @property
+    def running(self) -> bool:
+        return self.on
+
+
 @pytest.fixture(scope="session")
 def qt():
     yield QApplication.instance() or QApplication([])
@@ -74,6 +113,7 @@ def make(qt, monkeypatch, tmp_path):
     )
     monkeypatch.setattr(app_module, "Speaker", PretendSpeaker)
     monkeypatch.setattr(app_module, "Listener", PretendListener)
+    monkeypatch.setattr(app_module, "WindowsRecognizer", PretendRecognizer)
     monkeypatch.setattr(app_module, "folder", lambda: tmp_path)
     monkeypatch.setattr("esger.settings.folder", lambda: tmp_path)
     monkeypatch.setattr(app_module, "start_with_windows", lambda on: None)
@@ -329,3 +369,55 @@ def test_shortcut_field_takes_the_keys_you_press(qt):
     assert field.value == "ctrl+shift+space"
     press(Qt.Key.Key_J, m.ControlModifier | m.AltModifier)
     assert field.value == "ctrl+alt+j" and field.text() == "Ctrl+Alt+J"
+
+
+def test_the_microphone_listens_with_the_windows_recognizer(make):
+    """With a working recognizer the mic button hears speech directly — no Win+H, no typing in the box."""
+    app = make("press playpause\ndone Paused.", settings=Settings("esger2", {}, resume_after=0.2, review_seconds=1))
+    app.recognizer.mode = "ok"
+    app.recognizer.next_text = "pause this video"
+    app.panel.mic.setChecked(True)
+    assert app.recognizer.on and app.panel.hearing and not app.panel.dictating
+    assert ("press", "win", "h") not in app.desk.log
+    assert until(lambda: ("press", "playpause") in app.desk.log)
+    assert finished(app)
+    assert app.panel.heard.text() == "You said: pause this video"
+    assert app.speaker.said == ["Done. Paused."]
+    assert not app.panel.hearing and not app.recognizer.on
+    # Hands-free: once Esger has finished speaking, it listens on the microphone again.
+    app.speaker.speaking = False
+    assert until(lambda: app.recognizer.on and app.panel.hearing)
+    app.panel._ignore_escape = False
+    app.panel.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier))
+    assert not app.panel.hearing and not app.recognizer.on and not app._voice_loop  # Esc stops the microphone too
+
+
+def test_a_missing_recognizer_falls_back_to_dictation(make):
+    """No recognizer on this PC: say so once, then listen with Win+H dictation instead."""
+    app = make(settings=Settings("esger2", {}, resume_after=0.2, review_seconds=1))
+    app.panel.mic.setChecked(True)
+    assert app._recognizer_broken and app.panel.dictating and not app.panel.hearing
+    assert ("press", "win", "h") in app.desk.log
+    assert any("isn't available" in line for line in app.panel.reply.lines)
+    assert "Windows is listening" in app.panel.reply.lines[-1]
+
+
+def test_the_dictation_setting_skips_the_recognizer(make):
+    """Settings can force Win+H dictation; the recognizer is then never started."""
+    app = make(
+        settings=Settings("esger2", {}, resume_after=0.2, review_seconds=1, mic="dictation"),
+    )
+    app.recognizer.mode = "ok"
+    app.panel.mic.setChecked(True)
+    assert app.panel.dictating and not app.recognizer.on
+    assert ("press", "win", "h") in app.desk.log
+
+
+def test_a_silent_recognizer_turn_says_it_heard_nothing(make):
+    """Recognition that times out explains itself and does not fall back to dictation."""
+    app = make(settings=Settings("esger2", {}, resume_after=0.2, review_seconds=1))
+    app.recognizer.mode = "timeout"
+    app.panel.mic.setChecked(True)
+    assert until(lambda: any("didn't hear anything" in line for line in app.panel.reply.lines))
+    assert not app.panel.hearing and not app.recognizer.on and not app._voice_loop
+    assert ("press", "win", "h") not in app.desk.log

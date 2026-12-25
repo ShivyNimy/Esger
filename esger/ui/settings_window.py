@@ -155,6 +155,11 @@ class SettingsWindow(QWidget):
             LANGUAGES,
             language_code(getattr(self.settings, "language", "auto"), "auto"),
         )
+        self.mic = self._choice(
+            "Microphone (the Windows recognizer works offline; dictation needs a Microsoft sign-in)",
+            {"windows": "Windows microphone recognizer (offline)", "dictation": "Windows dictation (Win+H)"},
+            getattr(self.settings, "mic", "windows"),
+        )
 
         self._heading("Your instructions")
         self.instructions = QPlainTextEdit(self.settings.instructions)
@@ -247,6 +252,7 @@ class SettingsWindow(QWidget):
         )
         s.speak, s.start_with_windows = self.speak.isChecked(), self.startup.isChecked()
         s.language = language_code(self.language.currentData(), "auto")
+        s.mic = self.mic.currentData() if self.mic.currentData() in ("windows", "dictation") else "windows"
         s.instructions = self.instructions.toPlainText().strip()
         return deepcopy(s)
 

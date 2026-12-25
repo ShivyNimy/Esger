@@ -41,7 +41,7 @@ from .ui import theme as t
 from .ui.overlay import Overlay
 from .ui.panel import Panel
 from .ui.settings_window import SettingsWindow
-from .voice import Listener, Speaker
+from .voice import Listener, Speaker, WindowsRecognizer, language_ids
 
 log = logging.getLogger("esger")
 
@@ -136,6 +136,8 @@ class App(QObject):
     heard = Signal(bytes)
     level = Signal(float)
     voice_failed = Signal(str)
+    recognized = Signal(str)  # the Windows recognizer understood a sentence
+    recognizer_failed = Signal(str, str)  # (kind, detail): unavailable here, or nobody spoke
     hotkey = Signal()
     later = Signal(object)  # run a function on the windows' thread
 
@@ -155,6 +157,12 @@ class App(QObject):
         self.listener = Listener(
             self.heard.emit, self.level.emit, self.voice_failed.emit, lambda: self.speaker.speaking
         )
+        self.recognizer = WindowsRecognizer(
+            self.recognized.emit, self.recognizer_failed.emit, deaf=lambda: self.speaker.speaking
+        )
+        self.recognizer.languages = lambda: language_ids(self._language)
+        self._recognizer_broken = False  # Windows has no usable recognizer here: use Win+H instead
+        self._want_mic = False  # a listening turn was asked for and has not ended yet
         self.settings_window: SettingsWindow | None = None
         self._language = language_from_instructions(self.settings.instructions) or "en"
         self._voice_loop = False  # after a spoken command, keep listening for the next one until told to stop
@@ -188,6 +196,8 @@ class App(QObject):
         self.heard.connect(self._heard)
         self.level.connect(panel.set_level)
         self.voice_failed.connect(self._voice_failed)
+        self.recognized.connect(self._recognized)
+        self.recognizer_failed.connect(self._recognizer_failed)
         self.hotkey.connect(self._summoned)
         self.later.connect(lambda work: work())
         self._listen_timer = QTimer(self, interval=100, timeout=self._resume_listening)
@@ -263,6 +273,7 @@ class App(QObject):
     def _voice_loop_off(self) -> None:
         self._voice_loop = False
         self._clear_listen_pending()
+        self._stop_mic()
 
     def _user_language(self, text: str) -> str:
         """The language of this request: the setting/instructions if chosen, else its own words
@@ -304,7 +315,7 @@ class App(QObject):
         self.panel.toggle()
         if self.panel.isVisible() and self.settings.ready:
             self.engine.call(self.agent.brain.warm_up())
-            if self._voice_loop and self.settings.provider == "esger2" and not self.panel.dictating:
+            if self._voice_loop and self.settings.provider == "esger2" and not (self.panel.dictating or self.panel.hearing):
                 self._maybe_resume_listening()  # resume the hands-free loop, after any speech
 
     # -- voice -----------------------------------------------------------------------------
@@ -314,12 +325,99 @@ class App(QObject):
             self.speaker.hush()
             self.listener.stop()
             self.panel.set_level(0)
+            if self.panel.hearing:  # the user pressed the microphone off while it was listening
+                self._voice_loop = False
+                self._stop_mic()
         elif not self._ready():
             self.panel.mic.setChecked(False)
         elif self.settings.provider not in ("gemini", "openai"):
-            self._dictate()  # the built-in models can't transcribe a recording; Windows can listen instead
+            self._listen()  # Esger-2.5 has no ears of its own: Windows listens for it
         else:
             self.listener.start()
+
+    def _listen(self, announce: bool = True) -> None:
+        """Start listening the way the settings say: the Windows microphone recognizer
+        (offline), or Win+H dictation when that is chosen or the recognizer is not there."""
+        if self.panel.dictating or self.panel.hearing:
+            return
+        if getattr(self.settings, "mic", "windows") == "dictation" or self._recognizer_broken:
+            self._dictate(announce=announce)
+        else:
+            self._listen_windows(announce)
+
+    def _listen_windows(self, announce: bool = True) -> None:
+        """Listen with the recognizer built into Windows — offline, no Microsoft sign-in.
+        If it reports itself unavailable, _recognizer_failed falls back to Win+H."""
+        self._clear_listen_pending()
+        self.speaker.hush()  # never let the recognizer hear Esger itself
+        self.panel.appear()  # the panel is where the request will be carried out from
+        self._want_mic = True
+        self.panel.set_hearing(True)
+        self.panel.mic.setChecked(True)  # stays pressed while listening; Esc or a sentence stops it
+        self.recognizer.start()
+        if announce and self.panel.hearing:  # still hearing: a synchronous failure already fell back
+            listening = (
+                lang_phrase(self._language, "mic_listening")
+                if self._language != "en"
+                else "Listening through your microphone — speak, then pause; I'll send it automatically. "
+                "I'll keep listening for the next one; press Esc to stop."
+            )
+            self.panel.add_line("info", listening)
+
+    def _stop_mic(self) -> None:
+        """Stop the Windows recognizer (Win+H dictation stops separately, in _stop_dictation)."""
+        self._want_mic = False
+        self.recognizer.stop()
+        self.panel.set_hearing(False)
+        if self.panel.mic.isChecked():
+            self.panel.mic.setChecked(False)  # _mic(False) sees hearing off already: a no-op there
+
+    def _recognized(self, text: str) -> None:
+        """The Windows recognizer understood a sentence: carry it out like dictated words."""
+        self._stop_mic()
+        text = text.strip()
+        if not text:
+            return
+        self.speaker.hush()
+        if self.panel.answer(text):
+            self._voice_loop = True  # a spoken yes/no answers the question; keep listening
+            return
+        self._task_acted = False
+        self.panel.new_request()
+        self.panel.add_line("heard", text)
+        prepared = self._prepare_request(text)
+        if self._ready():
+            self._voice_loop = True
+            self.agent.submit(prepared)
+        else:
+            self._voice_loop = False
+            self.panel.input.setText(text)  # still there once a model is set up
+
+    def _recognizer_failed(self, kind: str, detail: str) -> None:
+        """The Windows recognizer ended a turn with no words. Say so; if it is simply not
+        installed on this PC, fall back to Win+H dictation for this and later turns."""
+        wanted = self._want_mic
+        self._stop_mic()
+        if kind == "timeout":
+            self._voice_loop = False
+            self.panel.add_line(
+                "info",
+                lang_phrase(self._language, "mic_timeout")
+                if self._language != "en"
+                else "I didn't hear anything. Press the microphone button and try again.",
+            )
+            return
+        self._recognizer_broken = True
+        if not wanted:
+            return
+        self.panel.add_line(
+            "info",
+            lang_phrase(self._language, "mic_fallback")
+            if self._language != "en"
+            else "The built-in Windows microphone recognizer isn't available on this PC, "
+            "so I'll listen with Windows dictation (Win+H) instead.",
+        )
+        self._dictate()  # announced, so the user knows listening carried on another way
 
     def _dictate(self, announce: bool = True) -> None:
         """Let Windows do the listening: focus the text box and press Win+H, its dictation shortcut.
@@ -339,6 +437,7 @@ class App(QObject):
             )
             return
         self.panel.dictation(True)
+        self.panel.set_hearing(False)
         if announce:
             listening = (
                 lang_phrase(self._language, "listening")
@@ -350,6 +449,7 @@ class App(QObject):
 
     def _stop_dictation(self) -> None:
         """Stop Windows' listening with Esc, without letting that Esc clear or close the panel."""
+        self._stop_mic()
         if not self.panel.dictating:
             return
         self.panel.dictation(False)
@@ -446,6 +546,7 @@ class App(QObject):
             and self.panel.isVisible()
             and not self.panel.closed_by_user
             and not self.panel.dictating
+            and not self.panel.hearing
             and (not self.panel.busy or self.panel.asking)
         )
 
@@ -465,7 +566,7 @@ class App(QObject):
             self._queue_listening()
             return
         self._clear_listen_pending()
-        self._dictate(announce=False)
+        self._listen(announce=False)
 
     def _resume_listening(self) -> None:
         if not self._listen_pending:
@@ -477,12 +578,12 @@ class App(QObject):
         if not self.panel.isVisible():
             self._listen_timer.stop()  # _summoned resumes it when the panel comes back
             return
-        if self.panel.dictating or (self.panel.busy and not self.panel.asking):
+        if self.panel.dictating or self.panel.hearing or (self.panel.busy and not self.panel.asking):
             return
         if self.speaker.speaking and time.monotonic() < self._listen_deadline:
             return
         self._clear_listen_pending()
-        self._dictate(announce=False)
+        self._listen(announce=False)
 
     def _spoke(self, kind: str, text: str) -> None:
         if kind == "heard":

@@ -113,3 +113,91 @@ def test_a_key_from_another_pc_is_dropped(tmp_path):
 )
 def test_actions_are_described_in_plain_words(line, name, said):
     assert phrase(parse_line(line), name) == said
+
+
+class FakeSession:
+    """A stand-in SAPI session: poll() hands back scripted sentences, then silence."""
+
+    def __init__(self, texts=(), error=None) -> None:
+        self.texts = list(texts)
+        self.error = error
+        self.closed = False
+
+    def poll(self, timeout_ms):
+        assert 1 <= timeout_ms <= 250  # the recognizer never waits in long slices: stop stays snappy
+        if self.error:
+            raise self.error
+        return self.texts.pop(0) if self.texts else ""
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def make_recognizer(session, deaf=lambda: False, timeout=5.0):
+    got, errors = [], []
+    recognizer = voice.WindowsRecognizer(
+        got.append, lambda kind, detail: errors.append((kind, detail)), deaf=deaf,
+        session_factory=lambda: session, timeout=timeout,
+    )
+    return recognizer, got, errors
+
+
+def wait_until(check, seconds=5):
+    import time
+
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if check():
+            return True
+        time.sleep(0.005)
+    return check()
+
+
+def test_the_windows_recognizer_delivers_the_first_sentence_and_stops():
+    session = FakeSession(["open notepad", "then this must not be heard"])
+    recognizer, got, errors = make_recognizer(session)
+    assert recognizer.start()
+    assert wait_until(lambda: got == ["open notepad"] and session.closed and not recognizer.running)
+    assert errors == []
+
+
+def test_a_missing_windows_recognizer_reports_unavailable():
+    def broken():
+        raise RuntimeError("no recognizer engine")
+
+    got, errors = [], []
+    recognizer = voice.WindowsRecognizer(got.append, lambda kind, detail: errors.append(kind), session_factory=broken)
+    recognizer.start()
+    assert wait_until(lambda: errors == ["unavailable"] and not recognizer.running)
+    assert got == []
+
+
+def test_a_silent_windows_recognizer_times_out():
+    session = FakeSession()
+    recognizer, got, errors = make_recognizer(session, timeout=0.2)
+    recognizer.start()
+    assert wait_until(lambda: [k for k, _ in errors] == ["timeout"] and session.closed)
+    assert got == []
+
+
+def test_words_heard_while_esger_is_talking_are_ignored():
+    """Esger's own voice must never become a command: deaf turns discard what was heard."""
+    calls = [0]
+
+    def deaf() -> bool:  # Esger is talking for the first sentence only
+        calls[0] += 1
+        return calls[0] == 1
+
+    session = FakeSession(["done pausing", "pause the video"])
+    recognizer, got, _ = make_recognizer(session, deaf=deaf)
+    recognizer.start()
+    assert wait_until(lambda: got == ["pause the video"] and not recognizer.running)
+
+
+def test_stopping_the_windows_recognizer_ends_the_turn_promptly():
+    session = FakeSession()
+    recognizer, got, errors = make_recognizer(session, timeout=120)
+    recognizer.start()
+    recognizer.stop()
+    recognizer._thread.join(5)
+    assert not recognizer.running and session.closed and got == [] and errors == []

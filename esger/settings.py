@@ -74,6 +74,7 @@ class Settings:
     resume_after: float = 1.5
     review_seconds: int = 4
     speak: bool = True
+    mic: str = "windows"  # how the microphone button listens: "windows" recognizer (offline) or Win+H dictation
     start_with_windows: bool = False
     language: str = "auto"  # "auto" replies in the language the user is speaking/typing
 

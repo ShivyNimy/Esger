@@ -12,7 +12,7 @@ if sys.platform != "win32":
 
 import webrtcvad
 
-from esger.voice import FRAME_BYTES, RATE, Listener, Segmenter, Speaker
+from esger.voice import FRAME_BYTES, RATE, Listener, Segmenter, Speaker, WindowsRecognizer
 
 
 def spoken(path, ssml):
@@ -76,3 +76,15 @@ def test_without_a_microphone_it_says_so():
         listener.stop()  # this machine does have one
     else:
         assert "microphone" in problems[0].lower() and not listener.running
+
+
+def test_the_windows_recognizer_starts_and_stops_cleanly():
+    """On a real machine with no speech: it either listens quietly or says unavailable — never hangs."""
+    errors = []
+    recognizer = WindowsRecognizer(lambda text: None, lambda kind, detail: errors.append(kind), timeout=2)
+    recognizer.start()
+    recognizer.stop()
+    end = time.monotonic() + 15
+    while recognizer.running and time.monotonic() < end:
+        time.sleep(0.05)
+    assert not recognizer.running
