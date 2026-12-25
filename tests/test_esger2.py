@@ -84,6 +84,17 @@ async def test_it_starts_again_after_a_crash(brain):
 
 
 @built
+async def test_everyday_hands_free_commands(brain):
+    """Said to the microphone with food in hand: media keys, no looking at the screen needed."""
+    assert brain.reply([Message("user", asked=["pause this video"])]).startswith("press playpause\n")
+    assert brain.reply([Message("user", asked=["play the video"])]).startswith("press playpause\n")
+    assert brain.reply([Message("user", asked=["turn the volume up"])]).startswith("press volumeup")
+    assert brain.reply([Message("user", asked=["mute"])]).startswith("press volumemute\n")
+    assert brain.reply([Message("user", asked=["next video"])]).startswith("press nexttrack\n")
+    assert brain.reply([Message("user", asked=["open VS Code"])]).startswith('open "VS Code"')
+
+
+@built
 async def test_the_connection_check(brain):
     works, message = await check(brain)
     assert works, message

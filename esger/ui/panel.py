@@ -130,6 +130,7 @@ class Panel(QWidget):
     composing = Signal()  # the user is in the middle of typing a message
     dismissed = Signal()  # the user closed the reply
     close_wanted = Signal()  # the user clicked the panel's cross
+    dictation_ready = Signal()  # dictated words stopped changing; send the text in the box
 
     def __init__(self, review_seconds: float = 4) -> None:
         flags = Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
@@ -142,6 +143,8 @@ class Panel(QWidget):
         self.busy = False
         self.pinned = False  # there are drawings on screen; the reply stays until the user closes it
         self.closed_by_user = False  # closed with the cross; a late "Stopped." must not pop it back open
+        self.dictating = False  # Windows dictation is typing into the box; send it when it pauses
+        self._ignore_escape = False  # swallow the Esc sent to stop Windows dictation
         self._answer = None
         self._ends = 0.0
         self._prompt = "What should I do?"
@@ -154,6 +157,8 @@ class Panel(QWidget):
         )
         self.input.setAccessibleName("Tell Esger what to do")
         self.input.returnPressed.connect(self._submit)
+        self._dictation_timer = QTimer(self, interval=1500, singleShot=True, timeout=self._dictation_done)
+        self.input.textChanged.connect(self._dictation_changed)
         self.mic = t.IconButton("mic", "Speak to Esger")
         self.mic.setCheckable(True)
         self.mic.toggled.connect(self._mic)
@@ -369,6 +374,29 @@ class Panel(QWidget):
         self.mic.set_label("Stop listening" if on else "Speak to Esger")
         self.mic_toggled.emit(on)
 
+    def dictation(self, on: bool) -> None:
+        """Windows dictation is typing into the box; once the words stop changing, they are sent."""
+        self.dictating = on
+        if on and self.input.text().strip():
+            self._dictation_timer.start()
+        elif not on:
+            self._dictation_timer.stop()
+
+    def ignore_escape(self) -> None:
+        """Swallow the next Esc key event: the one sent to stop Windows dictation, not a real request to close."""
+        self._ignore_escape = True
+        QTimer.singleShot(300, lambda: setattr(self, "_ignore_escape", False))
+
+    def _dictation_changed(self, text: str) -> None:
+        if self.dictating and text.strip():
+            self._dictation_timer.start()  # restart: send only after a pause in the words
+        else:
+            self._dictation_timer.stop()
+
+    def _dictation_done(self) -> None:
+        if self.dictating and self.input.text().strip():
+            self.dictation_ready.emit()
+
     def set_level(self, level: float) -> None:
         if abs(level - self.mic.level) > 0.03:
             self.mic.level = level
@@ -385,8 +413,8 @@ class Panel(QWidget):
     def _close_window(self) -> None:
         self.closed_by_user = True
         self._dismiss()
+        self.close_wanted.emit()  # before hiding, so dictation can be stopped while the panel has focus
         self.hide()
-        self.close_wanted.emit()
 
     def _maybe_dismiss(self) -> None:
         if self.busy or self.pinned:
@@ -397,7 +425,11 @@ class Panel(QWidget):
             self._dismiss()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() == Qt.Key.Key_Escape and self._ignore_escape:
+            self._ignore_escape = False
+            return
         if event.key() == Qt.Key.Key_Escape and not self.busy:
+            self.dictation(False)
             if self.input.text():
                 self.input.clear()
             else:

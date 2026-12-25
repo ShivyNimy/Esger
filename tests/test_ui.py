@@ -206,6 +206,20 @@ def test_the_microphone_dictates_with_windows_when_the_model_has_no_ears(make):
     assert "Windows is listening" in app.panel.reply.lines[-1]
 
 
+def test_dictated_speech_is_sent_by_itself_when_it_pauses(make):
+    """Win+H types into the box; when the words stop, Esger stops dictation and carries the request out."""
+    app = make("press playpause\ndone Paused.", settings=Settings("esger2", {}, resume_after=0.2, review_seconds=1))
+    app.panel.mic.setChecked(True)
+    assert app.panel.dictating and ("press", "win", "h") in app.desk.log
+    app.panel._dictation_timer.setInterval(20)
+    app.panel.input.setText("pause this video")  # what Windows dictation types
+    assert until(lambda: ("press", "playpause") in app.desk.log)
+    assert finished(app)
+    assert ("press", "esc") in app.desk.log  # Windows stopped listening before the work started elsewhere
+    assert app.desk.log.index(("press", "esc")) < app.desk.log.index(("press", "playpause"))
+    assert not app.panel.dictating and app.panel.input.text() == "" and app.panel.isVisible()
+
+
 def test_the_cross_closes_the_panel_and_stops_the_work(make):
     app = make('open "notepad"\ntype "' + "x" * 1400 + '"\n')
     assert not app.panel.close_button.isHidden()

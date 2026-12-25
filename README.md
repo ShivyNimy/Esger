@@ -51,7 +51,7 @@ Then choose **Esger-2.5** in Settings.
 
 With **Esger-1.0**, keep requests short and direct: “open notepad and write hello”, “search YouTube for lofi”, “turn the volume down”, or “what is 15 times 8”. It does not look at your screen. For questions about what is displayed or more involved work, choose a vision-capable provider in Settings.
 
-- **Ctrl+Shift+Space** (changeable in settings) opens the panel, ready for typing. Type a request, or click the microphone and speak.
+- **Ctrl+Shift+Space** (changeable in settings) opens the panel, ready for typing. Type a request, or click the microphone and speak: with a cloud model Esger listens and sends when you pause; with the built-in models it uses Windows dictation (Win+H) and sends automatically when the words stop changing, then stops listening. Hands-free everyday commands — “pause this video”, “volume up”, “mute”, “next track”, “open VS Code” — work offline with Esger-2.5; coding projects and video editing go to a connected model (Claude, GPT, Gemini or a local one), which Esger drives in the editor or video app while you watch.
 - **Esc twice** within a second, the **Stop** button, or just taking the mouse/keyboard stops it at once. It keeps what you did and can carry on after.
 - The **×** at the panel's top-right closes the panel; Esger stays in the tray (use *Quit* there to exit completely). The tray icon (bottom-right) holds *Open Esger*, *Start a new conversation*, *Settings* and *Quit*. There is also a “start with Windows” option.
 - One task from the terminal, with nothing on screen: `esger open notepad and write hello`

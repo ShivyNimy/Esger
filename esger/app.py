@@ -169,6 +169,7 @@ class App(QObject):
         panel.stopped.connect(self._stop)
         panel.dismissed.connect(self._dismissed)
         panel.close_wanted.connect(self._close_panel)
+        panel.dictation_ready.connect(self._dictation_ready)
         panel.composing.connect(lambda: self.agent.user_activity("keyboard"))
         panel.mic_toggled.connect(self._mic)
         panel.settings_wanted.connect(self.open_settings)
@@ -257,6 +258,8 @@ class App(QObject):
         return self.settings.ready
 
     def _submit(self, text: str) -> None:
+        if self.panel.dictating:  # Enter was pressed by hand; stop Windows listening too
+            self._stop_dictation()
         self.speaker.hush()
         if self._ready():
             self.agent.submit(text)
@@ -288,7 +291,7 @@ class App(QObject):
 
     def _dictate(self) -> None:
         """Let Windows do the listening: focus the text box and press Win+H, its dictation shortcut.
-        What is said lands in the box as text, and Enter submits it as usual."""
+        What is said lands in the box as text; when the words stop changing, it is sent on its own."""
         self.panel.mic.setChecked(False)
         self.panel.input.setFocus()
         try:
@@ -296,7 +299,37 @@ class App(QObject):
         except DesktopError:
             self._voice_failed("Windows dictation didn't start. Click the text box and press Win+H to dictate.")
             return
-        self.panel.add_line("info", "Windows is listening — speak, then press Enter. Press Esc to stop it.")
+        self.panel.dictation(True)
+        self.panel.add_line(
+            "info", "Windows is listening — speak, then pause; I'll send it automatically. Press Esc to stop it."
+        )
+
+    def _stop_dictation(self) -> None:
+        """Stop Windows' listening with Esc, without letting that Esc clear or close the panel."""
+        if not self.panel.dictating:
+            return
+        self.panel.dictation(False)
+        self.panel.ignore_escape()
+        try:
+            self.desktop.press(("esc",), Cancel())
+        except DesktopError:
+            pass
+
+    def _dictation_ready(self) -> None:
+        """Dictated words stopped changing: stop Windows listening and carry out the request."""
+        text = self.panel.input.text().strip()
+        self._stop_dictation()
+        self.panel.input.clear()
+        if not text:
+            return
+        self.speaker.hush()
+        if self.panel.answer(text):
+            return
+        self.panel.new_request()
+        if self._ready():
+            self.agent.submit(text)
+        else:
+            self.panel.input.setText(text)  # still there once a model is set up
 
     def _voice_failed(self, message: str) -> None:
         self.panel.mic.setChecked(False)
@@ -392,8 +425,9 @@ class App(QObject):
         self._clear()
 
     def _close_panel(self) -> None:
-        """The cross was clicked: stop work and listening. The panel is already hidden,
-        and `closed_by_user` keeps the late "Stopped." from reopening it."""
+        """The cross was clicked: stop work and listening (dictation first, while the panel
+        still has focus), and hide. `closed_by_user` keeps the late "Stopped." from reopening it."""
+        self._stop_dictation()
         self._stop()
         self.listener.stop()
         self.panel.mic.setChecked(False)
