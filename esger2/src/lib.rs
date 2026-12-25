@@ -18,5 +18,6 @@ pub mod meaning;
 pub mod meaning_train;
 pub mod net;
 pub mod screen;
+pub mod skills;
 pub mod text;
 pub mod train;

@@ -5,6 +5,7 @@ use crate::commands::{Command, AIMED};
 use crate::json::Json;
 use crate::net::{Model, Understood};
 use crate::screen::{self, Screen};
+use crate::skills;
 
 /// Below this, saying so is better than guessing.
 pub const SURE: f32 = 0.45;
@@ -156,6 +157,13 @@ fn request(model: &Model, turn: &Turn, screen: &Screen) -> String {
         let file = |c: &Command| c.intent == "CLICK" && c.control.and_then(|id| screen.find(id)).is_some_and(|c| c.role == "listitem");
         understood.commands.iter_mut().filter(|c| file(c)).for_each(|c| c.intent = "DOUBLE".into());
     }
+    if about.is_none() {
+        // Ready-made jobs (common code, running a script, trimming a named video) come out whole,
+        // instead of the small model having to guess them or refuse.
+        if let Some(script) = skills::reply(text) {
+            return script;
+        }
+    }
     if understood.commands.is_empty() || understood.commands.iter().any(|c| c.intent == "UNSUPPORTED") {
         return format!("done {}\n", actions::CANT);
     }
@@ -190,6 +198,16 @@ mod tests {
         assert_eq!(say("leave the meeting", call), "click 1\ndone Clicked Leave.\n");
         assert_eq!(say("show everyone my screen", call), "click 2\ndone Clicked Share screen.\n");
         assert!(say("open notepad", call).starts_with("open \"notepad\""));
+    }
+
+    #[test]
+    fn it_writes_simple_code_by_itself() {
+        let out = say("write a python function to sort a list", "1 button \"Run\" 9,9");
+        assert!(out.starts_with("open \"VS Code\"\n"), "{out}");
+        assert!(out.contains("paste <<<\nnumbers = [5, 2, 9, 1, 7]"), "{out}");
+        assert!(out.contains("sort_list.py"), "{out}");
+        let trim = say("trim video.mp4 from 5 to 20 seconds", "1 button \"Run\" 9,9");
+        assert!(trim.contains("ffmpeg"), "{trim}");
     }
 
     #[test]

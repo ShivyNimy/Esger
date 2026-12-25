@@ -95,6 +95,22 @@ async def test_everyday_hands_free_commands(brain):
 
 
 @built
+async def test_coding_and_video_skills(brain):
+    """Common coding jobs come out as real files; named videos are trimmed or converted."""
+    code = brain.reply([Message("user", asked=["write a Python function to sort a list"])])
+    assert code.startswith('open "VS Code"\n')
+    assert "paste <<<\nnumbers = [5, 2, 9, 1, 7]" in code and "sort_list.py" in code
+    assert "csv" in brain.reply([Message("user", asked=["write code to read a csv file named students.csv"])])
+    assert 'open("students.csv"' in brain.reply(
+        [Message("user", asked=["read a csv file named students.csv in python"])]
+    )
+    trim = brain.reply([Message("user", asked=["trim video.mp4 from 5 to 20 seconds"])])
+    assert trim.startswith('open "terminal"\n') and "ffmpeg" in trim and "video_trimmed.mp4" in trim
+    assert brain.reply([Message("user", asked=["edit my video"])]).startswith('open "Clipchamp"')
+    assert brain.reply([Message("user", asked=["run main.py"])]).startswith('open "terminal"\n')
+
+
+@built
 async def test_the_connection_check(brain):
     works, message = await check(brain)
     assert works, message
