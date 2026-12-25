@@ -39,16 +39,16 @@ def app(root: tk.Tk, canvas: tk.Canvas, log: Path) -> None:
 
 
 ICONS = ["Settings", "Search", "Delete", "Home", "Close", "Play"]
+IMAGES: list[tk.PhotoImage] = []  # kept alive for good: a PhotoImage with no references goes blank
 
 
 def icons(canvas: tk.Canvas, log: Path) -> None:
     folder = Path(__file__).parent / "assets" / "icons"
-    images = []
     for i, name in enumerate(ICONS):
         x = 120 + 150 * i
         box = canvas.create_rectangle(x, 140, x + 120, 220, fill="#2d6cdf", outline="#1b4aa0", width=2)
         image = tk.PhotoImage(file=str(folder / f"{name}.ppm"))
-        images.append(image)
+        IMAGES.append(image)
         pic = canvas.create_image(x + 60, 180, image=image)
         for item in (box, pic):
             canvas.tag_bind(item, "<Button-1>", lambda _, n=name: log.write_text(log.read_text() + n + "\n"))
