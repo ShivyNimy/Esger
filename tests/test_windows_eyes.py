@@ -102,7 +102,8 @@ async def test_it_presses_buttons_that_only_show_pictures(desk, painted, tmp_pat
     executor.reader.close()
     names = [e.name for e in view.snapshot.elements if e.id >= FIRST_READ]
     print(f"\n[measure] buttons seen from their pictures alone: {names}")
-    said = await run(desk, "open settings, then search, then delete, then home")
+    assert {"Settings", "Search", "Delete", "Home"} <= set(names), names
+    said = await run(desk, "click settings, then click search, then click delete, then click home")
     desk.grab().image.save(ART / "icons.png")
     assert log.read_text().split("\n")[:4] == ["Settings", "Search", "Delete", "Home"], said
 
