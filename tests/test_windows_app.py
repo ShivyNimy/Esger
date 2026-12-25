@@ -330,9 +330,9 @@ def test_first_run_needs_no_setup(esger, desk):
     app = esger(settings=None)
     assert until(lambda: app.panel, 30), app.state()
     app.summon()
-    write("hello")
+    write("volume up")
     press(ENTER)
-    assert until(lambda: "Tell me what to do" in app.text(), 15), app.text()
+    assert until(lambda: "Turned the volume up" in app.text(), 15), app.text()
     assert app.log() == ""
 
 
