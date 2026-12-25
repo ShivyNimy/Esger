@@ -14,13 +14,20 @@ import re
 from collections.abc import AsyncIterator
 from pathlib import Path
 
-from .. import project
+from .. import project, writing
 from .base import Message
 
 
 def _q(text: str) -> str:
     """A string quoted for one script line (the parser unescapes it back)."""
     return text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
+_COMMAND_STARTS = {
+    "open", "close", "click", "press", "play", "pause", "run", "type", "search", "find", "show",
+    "delete", "create", "write", "make", "turn", "check", "download", "go", "tell", "set", "start",
+    "scroll", "wait", "list", "read",
+}  # words that begin a new command, not an answer to a letter question
 
 
 def _one_line(text: str, limit: int = 1400) -> str:
@@ -34,6 +41,7 @@ class ProjectBrain:
     def __init__(self, inner) -> None:
         self.inner = inner
         self._pending: project.Intent | None = None
+        self._letter: dict | None = None  # a leave letter being asked for, question by question
         self._last_path = ""
         self._last_file = ""
 
@@ -61,8 +69,14 @@ class ProjectBrain:
             if script is not None:
                 return script
         if asked:
+            if self._letter is not None:
+                script = self._letter_answer(asked)
+                if script is not None:
+                    return script
             intent = project.parse_intent(asked, self._last_path, self._last_file)
             if intent is not None:
+                if intent.kind == "letter":
+                    return self._start_letter(intent)
                 self._pending = intent
                 if intent.kind in ("list", "search", "find", "run", "open", "outline", "rename"):
                     self._last_path = intent.path
@@ -71,6 +85,62 @@ class ProjectBrain:
                     self._last_path = str(Path(intent.path).parent) or self._last_path
                 return self._script(intent)
         return self.inner.reply(messages)
+
+    # -- letters: ask for the details one by one, then write the file -----------------------
+
+    def _start_letter(self, intent: project.Intent) -> str:
+        steps = writing.questions(intent.arg or "school", intent.content)
+        self._letter = {"kind": intent.arg or "school", "preset": intent.content, "steps": steps, "stage": 0, "answers": {}}
+        first = _q(steps[0][1])
+        return f"say Of course — I'll write that leave application for you.\nask \"{first}\"\n"
+
+    def _letter_answer(self, asked: str) -> str | None:
+        """The user's reply to the current letter question. None means: a new command —
+        forget the letter and let the normal handling below take this turn."""
+        state = self._letter
+        assert state is not None
+        text = asked.strip()
+        low = text.casefold()
+        if low.startswith(("stop", "cancel", "never mind", "forget it", "leave it")):
+            self._letter = None
+            return "done Okay — I won't write that letter.\n"
+        if self._looks_like_command(text):
+            self._letter = None
+            return None
+        answers: dict[str, str] = state["answers"]
+        key = state["steps"][state["stage"]][0]
+        if low.startswith("skip") or low in {"none", "no", "nothing"}:
+            pass  # left blank: it stays [bracketed] in the letter
+        elif key == "name_class":
+            answers["name"], answers["klass"] = writing.parse_name_class(text)
+        elif key == "dates":
+            answers["dates"] = writing.clean_dates(text)
+        elif key == "reason":
+            answers["reason"] = writing.clean_reason(text)
+        state["stage"] += 1
+        if state["stage"] < len(state["steps"]):
+            return f'ask "{_q(state["steps"][state["stage"]][1])}"\n'
+        kind = state["kind"]
+        letter, missing = writing.build_letter(
+            kind,
+            answers.get("name", ""),
+            answers.get("klass", ""),
+            answers.get("dates", ""),
+            state["preset"] or answers.get("reason", ""),
+        )
+        path = writing.default_path(kind)
+        self._letter = None
+        self._pending = project.Intent("letter", str(path), arg=kind, content=letter, mode="|".join(missing))
+        self._last_file = str(path)
+        self._last_path = str(path.parent)
+        body = re.sub(r"(?m)^>>>$", "> > >", letter)
+        return f'projectwrite "{_q(str(path))}" <<<\n{body}>>>\nprojectopen "{_q(str(path))}"\n'
+
+    def _looks_like_command(self, text: str) -> bool:
+        words = re.findall(r"[a-z]+", text.casefold())
+        if not words or words[0] in _COMMAND_STARTS:
+            return True
+        return project.parse_intent(text, self._last_path, self._last_file) is not None
 
     # -- the two turns of a project job ---------------------------------------------------
 
@@ -246,6 +316,17 @@ class ProjectBrain:
                 f"in {match.group(2)} places across {match.group(1)} files."
             )
             return end(self._verify_hint(lines, str(Path(path) / "file")))
+
+        if intent.kind == "letter":
+            match = re.search(r"PROJECT_WROTE (\d+)", news)
+            if not match:
+                return None
+            lines = []
+            missing = [m for m in intent.mode.split("|") if m]
+            if missing:
+                lines.append(f"say I left blanks for you to fill in: {' · '.join(missing)}.")
+            lines.append(f"done Done — I wrote your leave application and saved it as {path}. I opened it for you.")
+            return end(lines)
 
         if intent.kind == "restore":
             match = re.search(r"PROJECT_RESTORED (\d+)(?:\s+(\S+))?(?:\s+(\S+))?", news)

@@ -117,14 +117,14 @@ class ProjectError(Exception):
 
 @dataclass(slots=True)
 class Intent:
-    kind: str  # list, read, summarize, search, find, outline, write, replace, edit, rename, restore, run, open
+    kind: str  # list, read, summarize, search, find, outline, write, replace, edit, rename, restore, run, open, letter
     path: str = ""  # folder for list/search/run/open, file for read/write/replace
     needle: str = ""
     old: str = ""
     new: str = ""
     content: str = ""
     mode: str = "write"  # write | append
-    arg: str = ""  # run: "tests" or "lint:<tool>"
+    arg: str = ""  # run: "tests" or "lint:<tool>"; letter: "school" or "office"
 
 
 # -- paths ---------------------------------------------------------------------------------------
@@ -1121,6 +1121,13 @@ def parse_intent(text: str, last_path: str = "", last_file: str = "") -> Intent 
             content = match.group(1).strip().strip('"') if match else ""
         if content:
             return Intent("write", str(file()), content=content[:20_000])
+
+    # a leave letter/application: the brain asks for the details, then writes the file
+    # ("write a letter for school leave application"); a plain "letter to a friend" is not this
+    if "leave" in words and words & {"letter", "application", "apply", "request"}:
+        kind = "office" if words & {"office", "company", "boss", "manager", "employer"} else "school"
+        reason = "illness" if words & {"sick", "ill", "illness", "fever", "unwell", "medical"} else ""
+        return Intent("letter", "", arg=kind, content=reason)
 
     # list a folder
     if (words & {"list", "show"}) and (words & {"files", "folder", "project", "directory"}):

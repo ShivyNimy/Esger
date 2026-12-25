@@ -2,7 +2,7 @@
 
 import pytest
 
-from esger import project, safety
+from esger import project, safety, writing
 from esger.brains.base import Message
 from esger.brains.projectbrain import ProjectBrain
 from esger.desktop.base import Cancel
@@ -368,3 +368,81 @@ def test_the_brain_wrapper_edits_renames_and_outlines(proj):
     # "summarize the project" takes the same outline route
     script = brain.reply(news_turn(f'summarize the project in "{proj}"', ""))
     assert script.startswith("projectoutline")
+
+
+def test_it_understands_leave_letter_requests(proj):
+    intent = project.parse_intent("write a letter for school leave application")
+    assert intent.kind == "letter" and intent.arg == "school" and intent.content == ""
+    intent = project.parse_intent("write an office leave application")
+    assert intent.kind == "letter" and intent.arg == "office"
+    intent = project.parse_intent("apply for sick leave")
+    assert intent.kind == "letter" and intent.content == "illness"
+    assert project.parse_intent("write a letter to my friend") is None
+    assert project.parse_intent("I need leave tomorrow") is None
+
+
+def test_letter_templates_fill_in_and_leave_honest_blanks():
+    assert writing.parse_name_class("Aarav Patel, class 8 B") == ("Aarav Patel", "8 B")
+    assert writing.parse_name_class("my name is Aarav") == ("Aarav", "")
+    assert writing.parse_name_class("Aarav, 8B") == ("Aarav", "8B")
+    assert writing.clean_dates("from 12 to 14 December") == "12 to 14 December"
+    assert writing.clean_reason("because of fever") == "fever"
+    text, missing = writing.build_letter("school", "Aarav Patel", "8 B", "12 to 14 December", "fever")
+    assert "I am Aarav Patel, a student of class 8 B" in text
+    assert "because of fever" in text and "[your" not in text
+    assert missing == ["your school's name"]
+    text, missing = writing.build_letter("office")
+    assert "[your name]" in text and "[your designation]" in text and "[leave dates]" in text
+    assert missing == ["your name", "your designation", "your company's name", "the leave dates"]
+
+
+def test_the_brain_asks_then_writes_a_leave_letter(proj, monkeypatch):
+    monkeypatch.setattr(writing, "default_path", lambda kind="school": proj / "Leave Application.txt")
+    brain = ProjectBrain(FakeInner())
+    script = brain.reply(news_turn("write a letter for school leave application", ""))
+    assert 'ask "What is your name and class?"' in script
+    script = brain.reply(news_turn("Aarav Patel, class 8 B", ""))
+    assert 'ask "Which dates' in script
+    script = brain.reply(news_turn("12 to 14 December", ""))
+    assert 'ask "What is the reason' in script
+    script = brain.reply(news_turn("because of fever", ""))
+    actions = ScriptParser().feed(script)
+    write = next(a for a in actions if a.verb == "projectwrite")
+    remark = run_action(write)
+    assert remark.startswith("PROJECT_WROTE")
+    letter = (proj / "Leave Application.txt").read_text(encoding="utf-8")
+    assert "Aarav Patel" in letter and "class 8 B" in letter and "12 to 14 December" in letter and "fever" in letter
+    out = brain.reply(news_turn("", remark))
+    assert "I left blanks for you to fill in: your school's name" in out
+    assert "I wrote your leave application and saved it as" in out
+
+
+def test_a_sick_leave_letter_needs_no_reason_question(proj, monkeypatch):
+    monkeypatch.setattr(writing, "default_path", lambda kind="school": proj / "Leave Application.txt")
+    brain = ProjectBrain(FakeInner())
+    brain.reply(news_turn("apply for sick leave", ""))
+    brain.reply(news_turn("Aarav, class 8B", ""))
+    script = brain.reply(news_turn("3 to 4 January", ""))
+    assert "projectwrite" in script and "ask" not in script and "because of illness" in script
+
+
+def test_skipped_letter_details_stay_blank_and_stop_aborts(proj, monkeypatch):
+    monkeypatch.setattr(writing, "default_path", lambda kind="school": proj / "Leave Application.txt")
+    brain = ProjectBrain(FakeInner())
+    brain.reply(news_turn("write a leave letter for school", ""))
+    brain.reply(news_turn("skip", ""))
+    script = brain.reply(news_turn("skip", ""))
+    assert 'ask "What is the reason' in script
+    script = brain.reply(news_turn("my dog died", ""))
+    write = next(a for a in ScriptParser().feed(script) if a.verb == "projectwrite")
+    run_action(write)
+    letter = (proj / "Leave Application.txt").read_text(encoding="utf-8")
+    assert "[your name]" in letter and "[leave dates]" in letter  # blank, never invented
+
+    brain.reply(news_turn("write a letter for school leave application", ""))
+    out = brain.reply(news_turn("stop", ""))
+    assert "won't write that letter" in out
+    # a fresh command mid-letter replaces the letter instead of being swallowed as an answer
+    brain.reply(news_turn("write a letter for school leave application", ""))
+    out = brain.reply(news_turn("open notepad", ""))
+    assert out == "done inner\n"
