@@ -107,7 +107,7 @@ def _children(pid):
             ("th32ParentProcessID", w.W.DWORD),
             ("pcPriClassBase", C.c_long),
             ("dwFlags", w.W.DWORD),
-            ("szExeFile", w.WCHAR * 260),
+            ("szExeFile", C.c_wchar * 260),
         ]
 
     snap = kernel32.CreateToolhelp32Snapshot(0x2, 0)  # TH32CS_SNAPPROCESS
