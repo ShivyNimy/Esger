@@ -77,10 +77,15 @@ fn file_named(low: &str, exts: &[&str], spaces: bool) -> Option<String> {
                 }
             }
             let mut name = low[begin..end].trim().to_string();
+            if spaces {
+                if let Some(pos) = name.rfind(" from ") {
+                    name = name[pos + 6..].trim_start().to_string(); // "remove sound from video.mp4"
+                }
+            }
             loop {
                 let trimmed = [
                     "please ", "trim ", "cut ", "edit ", "convert ", "create ", "make ", "open ", "run ",
-                    "execute ", "start ", "the ",
+                    "execute ", "start ", "compress ", "resize ", "remove ", "mute ", "the ",
                 ]
                 .iter()
                 .find_map(|p| name.strip_prefix(p));
@@ -200,6 +205,19 @@ fn video(low: &str) -> Option<String> {
         }
         if has(low, &["trim", "cut"]) {
             let tokens = time_tokens(low);
+            if let Some(pos) = tokens.iter().position(|t| t == "last") {
+                if let Some(d) = time_at(&tokens, pos + 1) {
+                    let out = renamed(input, "_last", ext_of(input));
+                    let cmd = format!(
+                        "ffmpeg -sseof -{} -i \"{input}\" -c:v libx264 -preset veryfast -c:a aac \"{out}\"",
+                        fmt_secs(d)
+                    );
+                    return Some(terminal_script(
+                        &cmd,
+                        format!("Trimming the last {} seconds of {input} into {out} in Terminal.", fmt_secs(d)),
+                    ));
+                }
+            }
             let range = if let Some(pos) = tokens.iter().position(|t| t == "first") {
                 time_at(&tokens, pos + 1).map(|d| (0.0, Some(d), None))
             } else if let Some(pos) = tokens.iter().position(|t| t == "from") {
@@ -231,6 +249,38 @@ fn video(low: &str) -> Option<String> {
                 ));
             }
         }
+            let height = [("1080p", 1080), ("720p", 720), ("480p", 480)]
+                .iter()
+                .find(|(label, _)| low.contains(label))
+                .map(|(_, h)| *h);
+            if let Some(h) = height.filter(|_| has(low, &["resize", "scale", "smaller", "compress"])) {
+                let out = renamed(input, &format!("_{h}p"), ext_of(input));
+                let cmd = format!(
+                    "ffmpeg -i \"{input}\" -vf \"scale=-2:{h}\" -c:v libx264 -preset veryfast -c:a aac \"{out}\""
+                );
+                return Some(terminal_script(
+                    &cmd,
+                    format!("Resizing {input} to {h}p as {out} in Terminal."),
+                ));
+            }
+            if has(low, &["compress", "shrink"]) {
+                let out = renamed(input, "_compressed", ext_of(input));
+                let cmd = format!(
+                    "ffmpeg -i \"{input}\" -c:v libx264 -crf 28 -preset veryfast -c:a aac \"{out}\""
+                );
+                return Some(terminal_script(
+                    &cmd,
+                    format!("Compressing {input} into {out} in Terminal."),
+                ));
+            }
+            if has(low, &["remove sound", "remove the sound", "mute the video", "silent video", "no sound", "without sound"]) {
+                let out = renamed(input, "_silent", ext_of(input));
+                let cmd = format!("ffmpeg -i \"{input}\" -an \"{out}\"");
+                return Some(terminal_script(
+                    &cmd,
+                    format!("Removing the sound from {input} into {out} in Terminal."),
+                ));
+            }
     }
     if word_in(low, "edit") && (low.contains("video") || input.is_some()) {
         let editor = if low.contains("capcut") {
@@ -320,6 +370,11 @@ fn template(lang: Lang, low: &str, text: &str) -> Option<(String, String)> {
         Lang::Python => {
             if low.contains("hello world") {
                 Some(("hello".into(), code(&format!("print(\"{message}\")\n"))))
+            } else if low.contains("bubble") {
+                Some((
+                    "bubble_sort".into(),
+                    "numbers = [5, 2, 9, 1, 7]\nfor i in range(len(numbers)):\n    for j in range(len(numbers) - i - 1):\n        if numbers[j] > numbers[j + 1]:\n            numbers[j], numbers[j + 1] = numbers[j + 1], numbers[j]\nprint(numbers)\n".into(),
+                ))
             } else if low.contains("sort") {
                 Some((
                     "sort_list".into(),
@@ -423,6 +478,49 @@ fn template(lang: Lang, low: &str, text: &str) -> Option<(String, String)> {
                     code(&format!(
                         "a, b = {a}, {b}\nprint(\"add:\", a + b)\nprint(\"subtract:\", a - b)\nprint(\"multiply:\", a * b)\nprint(\"divide:\", a / b)\n"
                     )),
+                ))
+            } else if low.contains("gcd") || low.contains("greatest common") {
+                Some((
+                    "gcd".into(),
+                    "import math\n\nprint(math.gcd(48, 18))\n".into(),
+                ))
+            } else if low.contains("leap year") {
+                Some((
+                    "leap_year".into(),
+                    code(&format!("year = __N__\nprint(year, \"is a leap year\" if year % 4 == 0 and (year % 100 != 0 or year % 400 == 0) else \"is not a leap year\")\n")).replace("__N__", &number.to_string()),
+
+                ))
+            } else if low.contains("area of") {
+                if low.contains("circle") {
+                    Some(("area".into(), code(&format!("import math\n\nradius = __N__\nprint(math.pi * radius ** 2)\n")).replace("__N__", &number.to_string())))
+                } else {
+                    Some(("area".into(), "length, width = 6, 4\nprint(length * width)\n".into()))
+                }
+            } else if has(low, &["celsius", "fahrenheit", "temperature"]) {
+                Some((
+                    "temperature".into(),
+                    "celsius = 25\nprint(celsius, \"C =\", celsius * 9 / 5 + 32, \"F\")\n".into(),
+
+                ))
+            } else if low.contains("password") {
+                Some((
+                    "password".into(),
+                    "import random, string\n\nalphabet = string.ascii_letters + string.digits\npassword = ''.join(random.choice(alphabet) for _ in range(12))\nprint(password)\n".into(),
+                ))
+            } else if low.contains("random number") {
+                Some((
+                    "random_number".into(),
+                    code(&format!("import random\n\nprint(random.randint(1, __N__))\n")).replace("__N__", &number.max(2).to_string()),
+                ))
+            } else if low.contains("character") && low.contains("count") {
+                Some((
+                    "count_characters".into(),
+                    code(&format!("from collections import Counter\n\ntext = \"{sample}\"\nprint(Counter(text))\n")),
+                ))
+            } else if low.contains("simple interest") {
+                Some((
+                    "interest".into(),
+                    "principal, rate, time = 1000, 5, 2\ninterest = principal * rate * time / 100\nprint(interest)\n".into(),
                 ))
             } else if has(low, &["text file", "read a file", "write to a file"]) {
                 Some((
@@ -609,6 +707,12 @@ mod tests {
         assert!(trim.contains("video_trimmed.mp4"), "{trim}");
         let first = reply("cut clip.mp4 first 10 seconds").unwrap();
         assert!(first.contains("-t 10"), "{first}");
+        assert!(reply("trim clip.mp4 last 15 seconds").unwrap().contains("-sseof -15"));
+        assert!(reply("compress video.mp4").unwrap().contains("video_compressed.mp4"));
+        assert!(reply("resize video.mp4 to 720p").unwrap().contains("scale=-2:720"));
+        assert!(reply("remove sound from video.mp4").unwrap().contains("-an"));
+        assert!(reply("write a bubble sort in python").unwrap().contains("bubble_sort.py"));
+        assert!(reply("write a program to find the gcd in python").unwrap().contains("math.gcd"));
         let mp3 = reply("convert song.mp4 to mp3").unwrap();
         assert!(mp3.contains("song.mp3"), "{mp3}");
         let edit = reply("edit my video").unwrap();

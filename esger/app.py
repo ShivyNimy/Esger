@@ -145,6 +145,7 @@ class App(QObject):
             self.heard.emit, self.level.emit, self.voice_failed.emit, lambda: self.speaker.speaking
         )
         self.settings_window: SettingsWindow | None = None
+        self._voice_loop = False  # after a spoken command, keep listening for the next one until told to stop
         self._under: list[tuple[Rect, bytes]] = []  # what the drawings were drawn over
 
         self.watcher = UserWatcher(self.agent.user_activity, self._stop, self.hotkey.emit)
@@ -165,6 +166,7 @@ class App(QObject):
         panel.close_wanted.connect(self._close_panel)
         panel.dictation_ready.connect(self._dictation_ready)
         panel.dictation_silent.connect(self._dictation_silent)
+        panel.dictation_cancelled.connect(self._voice_loop_off)
         panel.composing.connect(lambda: self.agent.user_activity("keyboard"))
         panel.mic_toggled.connect(self._mic)
         panel.settings_wanted.connect(self.open_settings)
@@ -235,7 +237,11 @@ class App(QObject):
     def _ready(self) -> bool:
         return self.settings.ready  # Esger-2.5 is built in, so this is simply true
 
+    def _voice_loop_off(self) -> None:
+        self._voice_loop = False
+
     def _submit(self, text: str) -> None:
+        self._voice_loop = False  # typed by hand: hands-free listening ends here
         if self.panel.dictating:  # Enter was pressed by hand; stop Windows listening too
             self._stop_dictation()
         self.speaker.hush()
@@ -245,6 +251,7 @@ class App(QObject):
             self.panel.input.setText(text)  # still there once a model is set up
 
     def _stop(self) -> None:
+        self._voice_loop = False
         self.speaker.hush()
         self.agent.stop()
 
@@ -252,6 +259,8 @@ class App(QObject):
         self.panel.toggle()
         if self.panel.isVisible() and self.settings.ready:
             self.engine.call(self.agent.brain.warm_up())
+            if self._voice_loop and self.settings.provider == "esger2" and not self.panel.dictating:
+                self._dictate(announce=False)  # resume the hands-free loop where it left off
 
     # -- voice -----------------------------------------------------------------------------
 
@@ -267,7 +276,7 @@ class App(QObject):
         else:
             self.listener.start()
 
-    def _dictate(self) -> None:
+    def _dictate(self, announce: bool = True) -> None:
         """Let Windows do the listening: focus the text box and press Win+H, its dictation shortcut.
         What is said lands in the box as text; when the words stop changing, it is sent on its own."""
         self.panel.mic.setChecked(False)
@@ -275,12 +284,16 @@ class App(QObject):
         try:
             self.desktop.press(("win", "h"), Cancel())
         except DesktopError:
+            self._voice_loop = False
             self._voice_failed("Windows dictation didn't start. Click the text box and press Win+H to dictate.")
             return
         self.panel.dictation(True)
-        self.panel.add_line(
-            "info", "Windows is listening — speak, then pause; I'll send it automatically. Press Esc to stop it."
-        )
+        if announce:
+            self.panel.add_line(
+                "info",
+                "Windows is listening — speak, then pause; I'll send it automatically. "
+                "I'll keep listening for the next one; press Esc to stop.",
+            )
 
     def _stop_dictation(self) -> None:
         """Stop Windows' listening with Esc, without letting that Esc clear or close the panel."""
@@ -302,11 +315,14 @@ class App(QObject):
             return
         self.speaker.hush()
         if self.panel.answer(text):
+            self._voice_loop = True  # keep listening after this question, for the next command
             return
         self.panel.new_request()
         if self._ready():
+            self._voice_loop = True
             self.agent.submit(text)
         else:
+            self._voice_loop = False
             self.panel.input.setText(text)  # still there once a model is set up
 
     def _dictation_silent(self) -> None:
@@ -345,8 +361,19 @@ class App(QObject):
 
     def _state(self, name: str, detail: str) -> None:
         self.panel.set_state(name, detail)
+        if name == "paused":
+            self._voice_loop = False  # you took over the mouse or keyboard; don't steal the focus back
         if name == "idle":
             self.overlay.halo.rest()
+        if (
+            self._voice_loop
+            and name in ("idle", "waiting")
+            and self.settings.provider == "esger2"
+            and self.panel.isVisible()
+            and not self.panel.closed_by_user
+            and not self.panel.dictating
+        ):
+            self._dictate(announce=False)  # listen again for the next command, or the answer to a question
 
     def _spoke(self, kind: str, text: str) -> None:
         if kind == "heard":

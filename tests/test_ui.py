@@ -10,7 +10,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QApplication
 
@@ -217,7 +217,12 @@ def test_dictated_speech_is_sent_by_itself_when_it_pauses(make):
     assert finished(app)
     assert ("press", "esc") in app.desk.log  # Windows stopped listening before the work started elsewhere
     assert app.desk.log.index(("press", "esc")) < app.desk.log.index(("press", "playpause"))
-    assert not app.panel.dictating and app.panel.input.text() == "" and app.panel.isVisible()
+    # Hands-free loop: once the command is done Esger listens again for the next one.
+    assert until(lambda: app.panel.dictating and app.desk.log.count(("press", "win", "h")) >= 2)
+    assert app.panel.input.text() == "" and app.panel.isVisible()
+    app.panel._ignore_escape = False  # the synthetic Esc was already delivered; a real one reaches the panel now
+    app.panel.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier))
+    assert not app.panel.dictating and not app._voice_loop  # Esc ends the loop
 
 
 def test_silent_dictation_says_how_to_check_it(make):

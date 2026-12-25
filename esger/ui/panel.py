@@ -132,6 +132,7 @@ class Panel(QWidget):
     close_wanted = Signal()  # the user clicked the panel's cross
     dictation_ready = Signal()  # dictated words stopped changing; send the text in the box
     dictation_silent = Signal()  # dictation was asked for, but no words arrived in the box
+    dictation_cancelled = Signal()  # Esc pressed while dictating: stop the hands-free loop too
 
     def __init__(self, review_seconds: float = 4) -> None:
         flags = Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
@@ -439,6 +440,8 @@ class Panel(QWidget):
             self._ignore_escape = False
             return
         if event.key() == Qt.Key.Key_Escape and not self.busy:
+            if self.dictating:
+                self.dictation_cancelled.emit()
             self.dictation(False)
             if self.input.text():
                 self.input.clear()
