@@ -71,6 +71,20 @@ def _norm(name: str) -> str:
     return " ".join(name.split()).strip(" :*")
 
 
+_SYNONYMS = (
+    {"settings", "gear", "cog", "preferences"},
+    {"delete", "trash", "bin"},
+    {"search", "magnifier", "find"},
+    {"save", "floppy"},
+    {"home", "house"},
+    {"refresh", "reload"},
+)
+
+
+def _tokens(text: str) -> list[str]:
+    return re.findall(r"[^\W_]+", text)
+
+
 def match_score(wanted: str, element: Element) -> int:
     want, have = _norm(wanted), _norm(element.name)
     if not want:
@@ -85,6 +99,23 @@ def match_score(wanted: str, element: Element) -> int:
                 return 60
             if have.startswith(want):
                 return 50
+        want_list, have_list = _tokens(want), _tokens(have)
+        want_tokens, have_tokens = set(want_list), set(have_list)
+        if want_tokens and have_tokens:
+            if have_tokens <= want_tokens:
+                # A lone first word (waiting for "File name:", only "File" on screen yet)
+                # must not count as found; the head (last) word may.
+                if len(have_tokens) >= 2:
+                    return 70
+                if have_list and want_list and have_list[0] == want_list[-1]:
+                    return 60
+            elif want_tokens <= have_tokens and len(want_tokens) >= 2:
+                return 55
+            if any(want_tokens & group and have_tokens & group for group in _SYNONYMS):
+                return 48
+            shared = len(want_tokens & have_tokens)
+            if shared >= 2 and shared / min(len(want_tokens), len(have_tokens)) >= 0.5:
+                return 45
     if element.value and _norm(element.value) == want:
         return 40
     return 0
@@ -564,20 +595,89 @@ class Executor:
         cancel.sleep(0.05)
         return f'"{best[1].title}" is in front'
 
+    _WAIT_GENERIC = {
+        "the",
+        "a",
+        "an",
+        "window",
+        "app",
+        "screen",
+        "page",
+        "open",
+        "opened",
+        "dialog",
+        "to",
+        "is",
+        "are",
+        "appears",
+        "appear",
+        "shows",
+        "show",
+        "visible",
+        "comes",
+        "come",
+        "up",
+    }
+
+    def _window_matches(self, text: str) -> bool:
+        """Whether some open window's title or app matches `text` (for “wait for Chrome”)."""
+        wanted = {token for token in _tokens(_norm(text)) if token not in self._WAIT_GENERIC}
+        if not wanted:
+            return False
+        for window in self.desktop.windows():
+            have = set(_tokens(_norm(f"{window.title} {window.app}")))
+            if wanted <= have:
+                return True
+        return False
+
+    def _wait_stable(self, cancel: Cancel, timeout: float) -> str:
+        """Wait until the screen stops changing (a download, install or page load finishing)."""
+        deadline = time.monotonic() + timeout
+        last = self.desktop.thumbnail()
+        still_since = time.monotonic()
+        while time.monotonic() < deadline:
+            cancel.sleep(0.03)
+            now = self.desktop.thumbnail()
+            if self.changed(last, now):
+                last = now
+                still_since = time.monotonic()
+            elif time.monotonic() - still_since >= 0.3:
+                return "the screen settled"
+        raise DesktopError(f"the screen did not settle after {timeout:g} seconds.")
+
     def _do_wait(self, plan: Plan, cancel: Cancel) -> str:
         action = plan.action
+        if action.direction == "stable":
+            return self._wait_stable(cancel, min(600.0, action.seconds) if action.seconds else 25.0)
+        if action.direction.startswith("window"):
+            gone = action.direction == "window_gone"
+            timeout = min(600.0, action.seconds) if action.seconds else 25.0
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
+                if self._window_matches(action.text) != gone:
+                    return ""
+                cancel.sleep(0.1)
+            state = "is still there" if gone else "did not appear"
+            raise DesktopError(f'window "{action.text}" {state} after {timeout:g} seconds.')
         if not action.text:
             cancel.sleep(action.seconds)
             return ""
+        timeout = min(600.0, action.seconds) if action.seconds else 25.0
         target = Target("name", name=action.text)
-        deadline = time.monotonic() + 25
+        deadline = time.monotonic() + timeout
+        next_read = time.monotonic() + 0.5  # then read the screen itself about once a second
         while time.monotonic() < deadline:
-            found = bool(find(self._snapshot(), target))
+            read = time.monotonic() >= next_read
+            found = bool(find(self._snapshot(read), target))
+            if read:
+                next_read = time.monotonic() + 1.0
+            if not found:
+                found = self._window_matches(action.text)
             if found != (action.direction == "gone"):
                 return ""
             cancel.sleep(0.1)
         state = "is still there" if action.direction == "gone" else "did not appear"
-        raise DesktopError(f'"{action.text}" {state} after 25 seconds.')
+        raise DesktopError(f'"{action.text}" {state} after {timeout:g} seconds.')
 
     def _do_timer(self, plan: Plan, cancel: Cancel) -> None:
         if self.notify is None:

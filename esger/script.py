@@ -354,8 +354,33 @@ def _build(verb: str, line: str, args: _Args) -> Item:
         gone = bool(args.word("gone", "until_gone"))
         args.word("for", "until")
         gone = gone or bool(args.word("gone"))
+        if args.word("stable", "settled", "quiet"):
+            seconds = args.number()
+            args.word("seconds", "second", "sec", "s")
+            return Action(verb, line, direction="stable", seconds=min(600.0, seconds) if seconds else 0.0)
+        if args.word("window"):
+            text = args.string()
+            if text is None:
+                return Bad(line, 'use: wait window "title"')
+            seconds = args.number()
+            args.word("seconds", "second", "sec", "s")
+            return Action(
+                verb,
+                line,
+                text=text,
+                direction="window_gone" if gone else "window",
+                seconds=min(600.0, seconds) if seconds else 0.0,
+            )
         if (text := args.string()) is not None:
-            return Action(verb, line, text=text, direction="gone" if gone else "")
+            seconds = args.number()
+            args.word("seconds", "second", "sec", "s")
+            return Action(
+                verb,
+                line,
+                text=text,
+                direction="gone" if gone else "",
+                seconds=min(600.0, seconds) if seconds else 0.0,
+            )
         seconds = args.number()
         return Action(verb, line, seconds=min(30.0, seconds if seconds is not None else 1.0))
 

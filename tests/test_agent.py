@@ -6,8 +6,9 @@ import pytest
 
 from esger.agent import Agent
 from esger.brains import BrainError
-from esger.desktop.base import DesktopError, Rect
-from esger.executor import Executor
+from esger.desktop.base import Cancel, DesktopError, Element, Rect, Snapshot
+from esger.executor import Executor, find, match_score
+from esger.script import Action, Target
 from tests.fakes import FakeBrain, FakeDesktop, FakeFace
 
 
@@ -73,6 +74,43 @@ async def test_ambiguous_names_are_not_guessed():
     await ask(agent)
     assert not [e for e in desk.log if e[:2] == ("click", "Delete")]
     assert "2 controls are called" in brain.last_text
+
+
+def test_grounding_matches_synonyms_and_tokens_not_spelling():
+    settings = Element(1, "button", "Settings", Rect(0, 0, 10, 10))
+    menu = Element(2, "button", "Menu", Rect(20, 0, 30, 10))
+    save = Element(3, "button", "Save", Rect(40, 0, 50, 10))
+    assert match_score("gear icon", settings) >= 48
+    assert match_score("options menu", menu) >= 55
+    assert match_score("Savee", save) == 0  # misspellings are suggested, never guessed into a click
+    assert find(Snapshot(None, [settings, menu]), Target("name", name="gear")) == [settings]
+
+
+def run_wait(action, desktop=None, reader=None):
+    executor = Executor(desktop or FakeDesktop())
+    executor.reader = reader
+    return executor.perform(executor.prepare(action, Cancel()), Cancel())
+
+
+def test_wait_can_watch_a_window_stable_screen_and_ocr_text():
+    desk = FakeDesktop()
+    desk.page = "notepad"
+    assert run_wait(Action("wait", "x", text="Notepad", direction="window", seconds=2), desk) == ""
+    with pytest.raises(DesktopError, match="after 1 seconds"):
+        run_wait(Action("wait", "x", text="Chrome", direction="window", seconds=1), desk)
+    assert run_wait(Action("wait", "x", direction="stable", seconds=2), desk) == "the screen settled"
+
+    ready = threading.Event()
+    threading.Timer(0.6, ready.set).start()
+
+    class LateReader:
+        def see(self, frame):
+            return ([("Ready", Rect(50, 50, 140, 80))] if ready.is_set() else [], [])
+
+        def read(self, frame):
+            return self.see(frame)[0]
+
+    assert run_wait(Action("wait", "x", text="Ready", seconds=3), desk, LateReader()) == ""
 
 
 async def test_numbers_and_points_hit_the_right_control():

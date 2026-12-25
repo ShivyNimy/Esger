@@ -623,7 +623,23 @@ impl Writer<'_> {
                     self.stop(&format!("“{shown}” {state} after five minutes, so I stopped waiting."));
                 } else {
                     self.later(&[&[again], rest].concat());
-                    self.line(format!("wait {}{}", if gone { "gone " } else { "" }, quoted(c.args[0].trim())));
+                    let arg = c.args[0].trim();
+                    let low = arg.to_lowercase();
+                    let wait_line = if !gone
+                        && (low.contains("settle") || low.contains("stable") || low.contains("stops changing") || low.contains("stop changing"))
+                    {
+                        "wait stable".to_string()
+                    } else if !gone && low.split_whitespace().any(|w| w == "window") {
+                        let clean = arg
+                            .split_whitespace()
+                            .filter(|w| !w.eq_ignore_ascii_case("window"))
+                            .collect::<Vec<_>>()
+                            .join(" ");
+                        format!("wait window {}", quoted(clean.trim()))
+                    } else {
+                        format!("wait {}{}", if gone { "gone " } else { "" }, quoted(arg))
+                    };
+                    self.line(wait_line);
                     self.line("look");
                     self.ended = true;
                 }
@@ -1491,6 +1507,10 @@ mod tests {
         let commands = [Command::new("WAIT_FOR", &["Ready"]), Command::new("COPY", &[])];
         let one = fresh(&commands, &screen("1 text \"Busy\" 5,5"));
         assert!(one.contains("\nwait \"Ready\"\nlook\n"), "{one}");
+        assert!(fresh(&[Command::new("WAIT_FOR", &["Chrome window"])], &screen("1 text \"Busy\" 5,5"))
+            .contains("wait window \"Chrome\""));
+        assert!(fresh(&[Command::new("WAIT_FOR", &["screen settles"])], &screen("1 text \"Busy\" 5,5"))
+            .contains("wait stable"));
         let late = "What happened:\nFAILED wait \"Ready\": \"Ready\" did not appear after 25 seconds. Everything after it was skipped.";
         assert_eq!(explain(late, &one), None);
         assert!(go_on(&one, &screen("1 text \"Busy\" 5,5"), late).contains("wait \"Ready\""));
