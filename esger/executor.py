@@ -770,6 +770,36 @@ class Executor:
             raise DesktopError(str(error)) from error
         return f"PROJECT_REPLACED {count} {backup}"
 
+    def _do_projectoutline(self, plan: Plan, cancel: Cancel) -> str:
+        cancel.check()
+        try:
+            count, listing = project.project_outline(self._path(plan.action))
+        except project.ProjectError as error:
+            raise DesktopError(str(error)) from error
+        return f"PROJECT_OUTLINE {count}\n{listing[:3500]}"
+
+    def _do_projectedit(self, plan: Plan, cancel: Cancel) -> str:
+        cancel.check()
+        action = plan.action
+        try:
+            count, backup = project.edit_lines(
+                self._path(action), action.direction or "replace", action.count, action.body
+            )
+        except project.ProjectError as error:
+            raise DesktopError(str(error)) from error
+        return f"PROJECT_EDITED {count} {backup}"
+
+    def _do_projectrename(self, plan: Plan, cancel: Cancel) -> str:
+        cancel.check()
+        action = plan.action
+        try:
+            files, places, details = project.rename_symbol(
+                self._path(action), action.direction, action.body
+            )
+        except project.ProjectError as error:
+            raise DesktopError(str(error)) from error
+        return f"PROJECT_RENAMED {files} {places}\n" + " · ".join(details)
+
     def _do_projectrestore(self, plan: Plan, cancel: Cancel) -> str:
         cancel.check()
         try:

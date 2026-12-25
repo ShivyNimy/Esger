@@ -64,7 +64,7 @@ class ProjectBrain:
             intent = project.parse_intent(asked, self._last_path, self._last_file)
             if intent is not None:
                 self._pending = intent
-                if intent.kind in ("list", "search", "find", "run", "open"):
+                if intent.kind in ("list", "search", "find", "run", "open", "outline", "rename"):
                     self._last_path = intent.path
                 else:
                     self._last_file = intent.path
@@ -78,6 +78,8 @@ class ProjectBrain:
         path = _q(intent.path)
         if intent.kind == "list":
             return f'projectlist "{path}"\n'
+        if intent.kind == "outline" or (intent.kind == "summarize" and Path(intent.path).is_dir()):
+            return f'projectoutline "{path}"\n'
         if intent.kind in ("read", "summarize"):
             return f'projectread "{path}"\n'
         if intent.kind in ("search", "find"):
@@ -88,6 +90,16 @@ class ProjectBrain:
             return f'projectwrite "{path}"{mode} <<<\n{body}\n>>>\n'
         if intent.kind == "replace":
             return f'projectreplace "{path}" "{_q(intent.old)}" "{_q(intent.new)}"\n'
+        if intent.kind == "edit":
+            opening = f'projectedit "{path}" {intent.mode} {intent.arg}'
+            if intent.mode == "delete":
+                return f"{opening}\n"
+            if "\n" in intent.content:
+                body = re.sub(r"(?m)^>>>$", "> > >", intent.content)
+                return f"{opening} <<<\n{body}\n>>>\n"
+            return f'{opening} "{_q(intent.content)}"\n'
+        if intent.kind == "rename":
+            return f'projectrename "{path}" "{_q(intent.needle)}" "{_q(intent.new)}"\n'
         if intent.kind == "restore":
             return f'projectrestore "{path}"\n'
         if intent.kind == "run":
@@ -128,6 +140,15 @@ class ProjectBrain:
                 return None
             body = match.group(2).strip()
             return end([f"say {_one_line(body)}", f"done Done — I listed {match.group(1)} items in {path}."])
+
+        if intent.kind in ("outline", "summarize") and "PROJECT_OUTLINE" in news:
+            match = re.search(r"PROJECT_OUTLINE (\d+)\n(.*)", news, re.S)
+            if not match:
+                return None
+            body = match.group(2).strip()
+            lines = [f"say Outline of {path}: {_one_line(body, 1400)}"] if body else []
+            lines.append(f"done Done — I mapped {match.group(1)} code files in {path}.")
+            return end(lines)
 
         if intent.kind in ("read", "summarize"):
             match = re.search(r"PROJECT_READ (\d+) (\d+)\n(.*)", news, re.S)
@@ -195,6 +216,36 @@ class ProjectBrain:
                 lines.append(f"say I saved a backup of the previous version as {match.group(2)}.")
             lines.append(f"done Done — I replaced {match.group(1)} places in {name}.")
             return end(self._verify_hint(lines, path))
+
+        if intent.kind == "edit":
+            match = re.search(r"PROJECT_EDITED (\d+)(?:\s+(\S+))?", news)
+            if not match:
+                return None
+            lines = []
+            if match.group(2):
+                lines.append(f"say I saved a backup of the previous version as {match.group(2)}.")
+            if intent.mode == "replace":
+                what = f"replaced line {intent.arg} in {name}"
+            elif intent.mode == "delete":
+                what = f"deleted line {intent.arg} in {name}"
+            elif intent.mode == "insert":
+                what = f"inserted a line in {name}"
+            else:
+                what = f"added import {intent.content} to {name}"
+            lines.append(f"done Done — I {what}.")
+            return end(self._verify_hint(lines, path))
+
+        if intent.kind == "rename":
+            match = re.search(r"PROJECT_RENAMED (\d+) (\d+)\n(.*)", news, re.S)
+            if not match:
+                return None
+            details = match.group(3).strip()
+            lines = [f"say Changed in: {_one_line(details, 900)}"] if details else []
+            lines.append(
+                f"done Done — I renamed {intent.needle} to {intent.new} "
+                f"in {match.group(2)} places across {match.group(1)} files."
+            )
+            return end(self._verify_hint(lines, str(Path(path) / "file")))
 
         if intent.kind == "restore":
             match = re.search(r"PROJECT_RESTORED (\d+)(?:\s+(\S+))?(?:\s+(\S+))?", news)

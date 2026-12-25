@@ -98,6 +98,7 @@ VERBS = {
     "say", "open", "focus", "click", "double", "right", "middle", "move", "drag", "scroll", "type", "fill", "paste",
     "press", "wait", "read", "look", "zoom", "draw", "clear", "ask", "confirm", "done", "heard", "timer",
     "projectlist", "projectread", "projectsearch", "projectwrite", "projectreplace", "projectrestore", "projectrun", "projectopen",
+    "projectedit", "projectrename", "projectoutline",
 }  # fmt: skip
 
 _TOKEN = re.compile(
@@ -390,7 +391,7 @@ def _build(verb: str, line: str, args: _Args) -> Item:
             return Bad(line, 'use: timer <seconds> "what for"')
         return done(seconds=seconds, text=args.string() or "")
 
-    if verb in ("projectlist", "projectread", "projectrestore"):
+    if verb in ("projectlist", "projectread", "projectrestore", "projectoutline"):
         path = args.string()
         return done(text=path) if path else Bad(line, "say the path in quotes")
 
@@ -420,6 +421,28 @@ def _build(verb: str, line: str, args: _Args) -> Item:
         if not path or old is None or new is None:
             return Bad(line, 'use: projectreplace "file" "old text" "new text"')
         return done(text=path, direction=old, body=new)
+
+    if verb == "projectedit":
+        # one precise edit: text=path, direction=mode (replace/delete/insert/import),
+        # count=the line number it applies to, body=the new line text ("" for delete)
+        path = args.string()
+        if not path:
+            return Bad(line, 'use: projectedit "file" replace|delete|insert|import <line> "text"')
+        mode = args.word("replace", "delete", "insert", "import") or "replace"
+        number = args.number()
+        content = args.string()
+        if mode != "delete" and content is None:
+            return Bad(line, 'use: projectedit "file" replace|delete|insert|import <line> "text"')
+        return done(text=path, direction=mode, body=content or "", count=int(number or 0))
+
+    if verb == "projectrename":
+        # a whole-word symbol rename across a folder: text=folder, direction=old name, body=new name
+        folder = args.string()
+        old = args.string()
+        new = args.string()
+        if not folder or not old or not new:
+            return Bad(line, 'use: projectrename "folder" "OldName" "NewName"')
+        return done(text=folder, direction=old, body=new)
 
     if verb == "projectwrite":
         path = args.string()
@@ -492,7 +515,7 @@ class ScriptParser:
             action, lines = self._block
             if line.strip() == ">>>":
                 self._block = None
-                if action.verb == "projectwrite":
+                if action.verb in ("projectwrite", "projectedit"):
                     action.body = "\n".join(lines)
                 else:
                     action.text = "\n".join(lines)
@@ -501,7 +524,7 @@ class ScriptParser:
             return None
         # A block of text:  paste [into <target>] <<<  ...lines...  >>>
         # projectwrite "path" [append] <<< ...lines... >>> carries the file contents instead.
-        m = re.match(r"^\s*(type|paste|projectwrite)\b(?P<args>.*?)<<<\s*$", line, re.I)
+        m = re.match(r"^\s*(type|paste|projectwrite|projectedit)\b(?P<args>.*?)<<<\s*$", line, re.I)
         if m:
             verb = m[1].lower()
             args = _Args(_tokens(m["args"]) or [])
@@ -509,6 +532,17 @@ class ScriptParser:
                 path = args.string() or ""
                 mode = "append" if args.word("append") else "write"
                 action = Action(verb, line.strip().removesuffix("<<<").strip(), text=path, direction=mode)
+            elif verb == "projectedit":
+                path = args.string() or ""
+                mode = args.word("replace", "delete", "insert", "import") or "replace"
+                number = args.number()
+                action = Action(
+                    verb,
+                    line.strip().removesuffix("<<<").strip(),
+                    text=path,
+                    direction=mode,
+                    count=int(number or 0),
+                )
             else:
                 target = args.target() if args.word("into", "in") else None
                 action = Action(verb, line.strip().removesuffix("<<<").strip(), target=target)

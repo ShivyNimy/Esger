@@ -117,7 +117,7 @@ class ProjectError(Exception):
 
 @dataclass(slots=True)
 class Intent:
-    kind: str  # list, read, summarize, search, find, write, replace, restore, run, open
+    kind: str  # list, read, summarize, search, find, outline, write, replace, edit, rename, restore, run, open
     path: str = ""  # folder for list/search/run/open, file for read/write/replace
     needle: str = ""
     old: str = ""
@@ -254,6 +254,8 @@ def _walk(folder: Path, max_files: int = 4000):
     for base, dirs, files in folder.walk() if hasattr(folder, "walk") else _walk_fallback(folder):
         dirs[:] = [d for d in dirs if d not in NOISE_DIRS]
         for name in files:
+            if name.endswith((".esger.bak", ".esger.undo")):
+                continue  # our own backups: never listed, searched, outlined or renamed
             seen += 1
             if seen > max_files:
                 return
@@ -293,7 +295,10 @@ def list_project(path: Path, limit: int = 160) -> tuple[int, str]:
     if path.is_file():
         return 1, f"{path.name} (file, {path.stat().st_size:,} bytes)"
     try:
-        entries = sorted(path.iterdir(), key=lambda p: (not p.is_dir(), p.name.casefold()))
+        entries = sorted(
+            (e for e in path.iterdir() if not e.name.endswith((".esger.bak", ".esger.undo"))),
+            key=lambda p: (not p.is_dir(), p.name.casefold()),
+        )
     except OSError as error:
         raise ProjectError(f"I can't list {path}: {error}") from error
     lines: list[str] = []
@@ -489,12 +494,198 @@ def preview_change(path: Path, old: str | None = None, new: str = "", content: s
         changed = current + content
     else:
         changed = content + ("\n" if content and not content.endswith("\n") else "")
+    return _diff_preview(current, changed)
+
+
+def _diff_preview(current: str, changed: str) -> str:
+    """Changed lines of a unified diff on one line, capped. Empty when nothing changed."""
     diff = difflib.unified_diff(current.splitlines(), changed.splitlines(), lineterm="", n=1)
     lines = [line.strip() for line in diff if line[:1] in "+-" and not line.startswith(("+++", "---"))]
     if not lines:
         return ""
     text = " ".join(lines[:8])
     return text if len(text) <= 320 else text[:319].rstrip() + "…"
+
+
+def _apply_lines(lines: list[str], mode: str, line_no: int, content: str) -> list[str]:
+    """Line-edited copy of `lines`. Modes: replace/delete one line, insert after a line, add an import.
+
+    Pure (no file access) so the safety preview and the real edit always agree.
+    """
+    total = len(lines)
+    if mode == "replace":
+        if not 1 <= line_no <= total:
+            raise ProjectError(f"There is no line {line_no} in that file (it has {total} lines)")
+        fresh = content.splitlines() or [""]
+        return lines[: line_no - 1] + fresh + lines[line_no:]
+    if mode == "delete":
+        if not 1 <= line_no <= total:
+            raise ProjectError(f"There is no line {line_no} in that file (it has {total} lines)")
+        return lines[: line_no - 1] + lines[line_no:]
+    if mode == "insert":
+        if not 0 <= line_no <= total:
+            raise ProjectError(f"There is no line {line_no} in that file (it has {total} lines)")
+        fresh = content.splitlines() or [""]
+        return lines[:line_no] + fresh + lines[line_no:]
+    if mode == "import":
+        raise ProjectError("add-import needs the file text; use edit_lines for that")
+    raise ProjectError(f'I do not know the edit "{mode}"')
+
+
+def _apply_import(lines: list[str], module: str) -> list[str]:
+    """Insert `import <module>` after the shebang/docstring/future imports, unless already there."""
+    spec = " ".join(module.split())
+    if not re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*(?:\s+as\s+[A-Za-z_]\w*)?", spec):
+        raise ProjectError(f'"{module}" does not look like a Python module to import')
+    text = "\n".join(lines)
+    try:
+        tree = ast.parse(text)
+    except SyntaxError as error:
+        raise ProjectError(f"I couldn't parse that Python file ({error.msg} at line {error.lineno or '?'})") from error
+    bound: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            bound.update(alias.asname or alias.name.split(".")[0] for alias in node.names)
+    wanted = spec.rsplit(" as ", 1)[-1] if " as " in spec else spec.split(".")[0]
+    if wanted in bound:
+        raise ProjectError(f"{spec} is already imported in that file")
+    index = 0
+    if lines and lines[0].startswith("#!"):
+        index = 1
+    body = tree.body
+    if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) and isinstance(body[0].value.value, str):
+        index = body[0].end_lineno or index
+        body = body[1:]
+    for node in body:
+        if isinstance(node, ast.ImportFrom) and node.module == "__future__":
+            index = node.end_lineno or index
+        else:
+            break
+    return [*lines[:index], f"import {spec}", *lines[index:]]
+
+
+def edit_lines(path: Path, mode: str, line_no: int, content: str = "") -> tuple[int, str]:
+    """Replace/delete/insert a line, or add an import. Returns (lines changed, backup name)."""
+    _check_writable(path)
+    if not path.is_file():
+        raise ProjectError(f'"{path}" does not exist')
+    if path.stat().st_size > 2_000_000:
+        raise ProjectError(f'"{path.name}" is too large for me to edit safely')
+    text = path.read_text(encoding="utf-8", errors="replace")
+    lines = text.splitlines()
+    if mode == "import":
+        if path.suffix.casefold() != ".py":
+            raise ProjectError("adding an import works for Python files")
+        changed = _apply_import(lines, content)
+        count = 1
+    else:
+        changed = _apply_lines(lines, mode, line_no, content)
+        count = max(1, len(content.splitlines())) if mode == "insert" else 1
+    backup = _backup(path)
+    try:
+        out = "\n".join(changed) + ("\n" if changed and (text.endswith("\n") or text) else "")
+        path.write_text(out, encoding="utf-8", newline="\n")
+    except OSError as error:
+        raise ProjectError(f"I couldn't change {path}: {error}") from error
+    return count, backup
+
+
+def preview_lines(path: Path, mode: str, line_no: int, content: str = "") -> str:
+    """Diff preview for a line edit, for the confirmation question. Never raises."""
+    try:
+        if not path.is_file() or path.stat().st_size > 2_000_000 or not _is_text(path):
+            return ""
+        text = path.read_text(encoding="utf-8", errors="replace")
+        changed = _apply_import(text.splitlines(), content) if mode == "import" else _apply_lines(
+            text.splitlines(), mode, line_no, content
+        )
+    except (OSError, ProjectError):
+        return ""
+    return _diff_preview(text, "\n".join(changed))
+
+
+def _rename_scan(folder: Path, old: str, new: str) -> tuple[int, list[tuple[Path, str, int]]]:
+    """(total places, [(file, relative name, count)]) for a whole-word rename. No writes."""
+    if not folder.is_dir():
+        raise ProjectError(f'"{folder}" is not a folder')
+    for name in (old, new):
+        if not re.fullmatch(r"[A-Za-z_$][\w$]*", name):
+            raise ProjectError(f'"{name}" does not look like a name I can rename')
+    if old == new:
+        raise ProjectError("That name is already the new name")
+    pattern = re.compile(rf"(?<![\w$]){re.escape(old)}(?![\w$])")
+    found: list[tuple[Path, str, int]] = []
+    total = 0
+    for file in _walk(folder):
+        if not _is_text(file):
+            continue
+        try:
+            if file.stat().st_size > 512_000:
+                continue
+            text = file.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        count = len(pattern.findall(text))
+        if count:
+            rel = file.relative_to(folder) if file.is_relative_to(folder) else file
+            found.append((file, str(rel), count))
+            total += count
+    return total, found
+
+
+def rename_preview(folder: Path, old: str, new: str) -> tuple[int, int]:
+    """(files, places) a project-wide rename would change, without changing anything."""
+    total, found = _rename_scan(folder, old, new)
+    return len(found), total
+
+
+def rename_symbol(folder: Path, old: str, new: str) -> tuple[int, int, list[str]]:
+    """Rename a whole-word symbol everywhere in a folder. Returns (files, places, detail lines)."""
+    _, found = _rename_scan(folder, old, new)
+    if not found:
+        raise ProjectError(f'No "{old}" was found in {folder}')
+    pattern = re.compile(rf"(?<![\w$]){re.escape(old)}(?![\w$])")
+    details: list[str] = []
+    total = 0
+    for file, rel, count in found:
+        _check_writable(file)
+        _backup(file)
+        text = file.read_text(encoding="utf-8", errors="replace")
+        try:
+            file.write_text(pattern.sub(new, text), encoding="utf-8", newline="\n")
+        except OSError as error:
+            raise ProjectError(f"I couldn't change {rel}: {error}") from error
+        details.append(f"{rel} ({count})")
+        total += count
+    return len(found), total, details
+
+
+_OUTLINE_EXTS = {
+    ".py", ".js", ".ts", ".tsx", ".jsx", ".mjs", ".cjs", ".rs", ".go", ".java",
+    ".c", ".cc", ".cpp", ".h", ".hpp", ".cs", ".rb", ".php", ".md", ".html", ".htm",
+}
+
+
+def project_outline(folder: Path, max_files: int = 40) -> tuple[int, str]:
+    """A structure map of a project: each code file with its imports/classes/functions (or title)."""
+    if not folder.is_dir():
+        raise ProjectError(f'"{folder}" is not a folder')
+    entries: list[str] = []
+    for file in _walk(folder):
+        if len(entries) >= max_files:
+            break
+        if file.suffix.casefold() not in _OUTLINE_EXTS:
+            continue
+        try:
+            if file.stat().st_size > 512_000:
+                continue
+            text = file.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        summary = " | ".join(line.strip() for line in summarize_text(text, file).splitlines()[:3])
+        rel = file.relative_to(folder) if file.is_relative_to(folder) else file
+        entries.append(f"{rel} — {summary[:200]}")
+    return len(entries), "\n".join(entries)
 
 
 # -- detecting and running checks -----------------------------------------------------------------
@@ -782,6 +973,18 @@ def parse_intent(text: str, last_path: str = "", last_file: str = "") -> Intent 
     def file() -> Path:
         return resolve_file(_file_token(clean), folder(), last_file)
 
+    def line_content(tail: str) -> str:
+        """The new-line text: a quoted string anywhere, else what follows with/to the line."""
+        # from the original text, not `clean`: collapsing whitespace would eat code indentation
+        quoted = [q for q in _quoted(text) if not FILE_RE.fullmatch(q) and "/" not in q and "\\" not in q]
+        if quoted:
+            return quoted[0].rstrip()  # keep any leading indentation: it is code
+        match = re.search(r"\b(?:with|to)\s+(.+)$", tail, re.I)
+        if not match:
+            return ""
+        content = match.group(1).strip().strip('"').strip("'")
+        return re.sub(r"\s+in\s+\S+\.\w+\s*$", "", content)
+
     # undo/restore the last Esger edit (or a named file's Esger backup)
     if words & {"undo", "restore", "revert", "rollback"} and (_file_token(clean) or last_file):
         return Intent("restore", str(file()))
@@ -833,6 +1036,59 @@ def parse_intent(text: str, last_path: str = "", last_file: str = "") -> Intent 
             needle = re.sub(r"^(?:all|the)\s+", "", match.group(1).strip().strip('"'), flags=re.I) if match else ""
         if needle and needle.casefold() not in {"files", "file", "the file"}:
             return Intent("search", str(folder()), needle=needle[:200])
+
+    # outline the whole project (before the per-file summary below; "summarize the project"
+    # stays a summarize of the folder, which the brain routes to the same outline verb)
+    if words & {"outline", "overview", "map", "structure"} and not FILE_RE.search(clean):
+        return Intent("outline", str(folder()))
+
+    # edit one line / add an import (before the exact-text replace below)
+    line_match = re.search(r"\blines?\s+(\d+)\b", low)
+    if line_match and (_file_token(clean) or last_file):
+        number = int(line_match.group(1))
+        tail = clean[line_match.end() :]
+        if words & {"delete", "remove"} and not words & {"change", "replace", "insert", "add"}:
+            return Intent("edit", str(file()), mode="delete", arg=str(number))
+        if "insert" in words or ("add" in words and ("after" in low or "before" in low)):
+            content = line_content(tail)
+            if not content:
+                # "insert a comment after line 1": the new text sits before the line mention
+                head = clean[: line_match.start()].strip()
+                head = re.sub(r"^(?:please\s+)?(?:insert|add|put)\s+", "", head, flags=re.I)
+                head = re.sub(r"\s+(?:after|before)\s*$", "", head, flags=re.I).strip()
+                content = head.strip('"').strip("'") if head and not FILE_RE.fullmatch(head) else ""
+            if content:
+                at = max(0, number - 1) if "before" in low else number
+                return Intent("edit", str(file()), mode="insert", arg=str(at), content=content)
+        if words & {"change", "replace", "set"}:
+            content = line_content(tail)
+            if content:
+                return Intent("edit", str(file()), mode="replace", arg=str(number), content=content)
+    if "import" in words and (_file_token(clean) or last_file):
+        if words & {"add", "include"} or re.search(r"\bimport\s+\S+\s+(?:in|to|into)\b", low):
+            match = re.search(r"\bimport\s+[\"“]?([A-Za-z_][\w.]*(?:\s+as\s+[A-Za-z_]\w*)?)", clean, re.I)
+            target = file()
+            if match and target.suffix.casefold() == ".py":
+                module = " ".join(match.group(1).split())
+                if module.removesuffix(".py") != target.name.removesuffix(".py"):
+                    return Intent("edit", str(target), mode="import", arg="0", content=module)
+
+    # rename a symbol across the whole project (a single named file falls through to replace)
+    if "rename" in words:
+        ids = [q for q in _quoted(clean) if re.fullmatch(r"[A-Za-z_$][\w$]*", q)]
+        old = new = ""
+        if len(ids) >= 2:
+            old, new = ids[0], ids[1]
+        else:
+            match = re.search(
+                r"rename\s+(?:the\s+)?(?:function|class|method|variable|const|let)?\s*([A-Za-z_$][\w$]*)\s+(?:to|=)\s+([A-Za-z_$][\w$]*)",
+                clean,
+                re.I,
+            )
+            if match:
+                old, new = match.group(1), match.group(2)
+        if old and new and old != new and (_path_span(clean) or not _file_token(clean) or words & {"project", "workspace", "everywhere"}):
+            return Intent("rename", str(folder()), needle=old, new=new)
 
     # summarize a file's code
     if words & {"summarize", "summarise", "explain", "describe"} and (_file_token(clean) or last_file):

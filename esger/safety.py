@@ -192,6 +192,30 @@ def check(
         question = f"Change {_quote(target.name)}?" + (f" Preview: {preview}" if preview else "")
         return Check(REVIEW, question)
 
+    if verb == "projectedit":
+        target = Path(action.text)
+        mode = action.direction or "replace"
+        if mode == "import":
+            question = f"Add import {_quote(action.body)} to {_quote(target.name)}?"
+        elif mode == "delete":
+            question = f"Delete line {action.count} in {_quote(target.name)}?"
+        elif mode == "insert":
+            question = f"Insert a new line in {_quote(target.name)}?"
+        else:
+            question = f"Replace line {action.count} in {_quote(target.name)}?"
+        preview = project.preview_lines(target, mode, action.count, action.body)
+        if preview:
+            question += f" Preview: {preview}"
+        return Check(REVIEW, question)
+
+    if verb == "projectrename":
+        try:
+            files, places = project.rename_preview(Path(action.text), action.direction, action.body)
+        except project.ProjectError:
+            files, places = 0, 0
+        scope = f" ({places} places in {files} files)" if places else ""
+        return Check(REVIEW, f"Rename {_quote(action.direction)} to {_quote(action.body)} everywhere{scope}?")
+
     if verb == "projectrestore":
         return Check(REVIEW, f"Restore {_quote(Path(action.text).name)} from its Esger backup?")
 

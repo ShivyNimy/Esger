@@ -74,6 +74,9 @@ def phrase(action: Action, name: str = "") -> str:
         "projectrestore",
         "projectrun",
         "projectopen",
+        "projectoutline",
+        "projectedit",
+        "projectrename",
     ):
         return {
             "projectlist": "Listing the files",
@@ -84,6 +87,9 @@ def phrase(action: Action, name: str = "") -> str:
             "projectrestore": "Restoring the backup",
             "projectrun": "Running the checks",
             "projectopen": "Opening it",
+            "projectoutline": "Mapping the project",
+            "projectedit": "Editing the file",
+            "projectrename": "Renaming across the project",
         }[verb]
     return {
         "read": "Reading the text",

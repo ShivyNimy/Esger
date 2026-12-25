@@ -240,3 +240,131 @@ def test_project_lines_localize():
     )
     assert line.startswith("Incrustation des sous-titres")
     assert speech_done("Burning subtitles from s into i as o in Terminal.", line, "fr", True) == line
+
+
+def test_line_edits_replace_delete_insert_and_import(proj):
+    target = proj / "main.py"
+    preview = project.preview_lines(target, "replace", 2, "import sys")
+    assert "-import os" in preview and "+import sys" in preview
+    count, backup = project.edit_lines(target, "replace", 2, "import sys")
+    assert count == 1 and backup == "main.py.esger.bak"
+    lines = target.read_text(encoding="utf-8").splitlines()
+    assert lines[1] == "import sys"
+    assert (proj / "main.py.esger.bak").read_text(encoding="utf-8").splitlines()[1] == "import os"
+    # insert after a line, then delete a line
+    project.edit_lines(target, "insert", 1, "# a comment")
+    assert target.read_text(encoding="utf-8").splitlines()[1] == "# a comment"
+    project.edit_lines(target, "delete", 1)
+    assert target.read_text(encoding="utf-8").splitlines()[0] == "# a comment"
+    # add an import after the docstring/future imports; duplicates are refused
+    project.edit_lines(target, "import", 0, "json")
+    lines = target.read_text(encoding="utf-8").splitlines()
+    assert lines.index("import json") < lines.index("import sys")
+    with pytest.raises(project.ProjectError):
+        project.edit_lines(target, "import", 0, "sys")
+    with pytest.raises(project.ProjectError):
+        project.edit_lines(target, "replace", 999, "x")
+    with pytest.raises(project.ProjectError):
+        project.edit_lines(proj / "README.md", "import", 0, "json")
+    assert project.preview_lines(target, "replace", 999, "x") == ""
+
+
+def test_project_wide_rename_and_outline(proj):
+    (proj / "util.py").write_text("from main import Greeter\ng = Greeter\n", encoding="utf-8")
+    files, places = project.rename_preview(proj, "Greeter", "Welcomer")
+    assert (files, places) == (2, 3)
+    files, places, details = project.rename_symbol(proj, "Greeter", "Welcomer")
+    assert (files, places) == (2, 3) and "util.py (2)" in " · ".join(details)
+    assert "Greeter" not in (proj / "main.py").read_text(encoding="utf-8")
+    assert "Welcomer" in (proj / "util.py").read_text(encoding="utf-8")
+    # the backups still hold the old name, and are never scanned again
+    assert "Greeter" in (proj / "main.py.esger.bak").read_text(encoding="utf-8")
+    assert project.rename_preview(proj, "Greeter", "Welcomer") == (0, 0)
+    with pytest.raises(project.ProjectError):
+        project.rename_symbol(proj, "missing name!", "Other")
+    count, outline = project.project_outline(proj)
+    assert count == 4 and "main.py" in outline and "Welcomer" in outline and ".esger.bak" not in outline
+    listing_count, listing = project.list_project(proj)
+    assert ".esger.bak" not in listing
+
+
+def test_it_understands_editing_requests(proj):
+    intent = project.parse_intent('replace line 2 in main.py with "import sys"', str(proj))
+    assert intent.kind == "edit" and intent.mode == "replace" and intent.arg == "2" and intent.content == "import sys"
+    assert intent.path == str(proj / "main.py")
+    intent = project.parse_intent("delete line 3 in main.py", str(proj))
+    assert intent.kind == "edit" and intent.mode == "delete" and intent.arg == "3"
+    intent = project.parse_intent("insert a comment after line 1 in main.py", str(proj))
+    assert intent.kind == "edit" and intent.mode == "insert" and intent.arg == "1" and intent.content == "a comment"
+    intent = project.parse_intent("add import json to main.py", str(proj))
+    assert intent.kind == "edit" and intent.mode == "import" and intent.content == "json"
+    intent = project.parse_intent(f'rename Greeter to Welcomer in the project in "{proj}"')
+    assert intent.kind == "rename" and intent.needle == "Greeter" and intent.new == "Welcomer" and intent.path == str(proj)
+    intent = project.parse_intent(f'outline the codebase in "{proj}"')
+    assert intent.kind == "outline" and intent.path == str(proj)
+    intent = project.parse_intent(f'summarize the project in "{proj}"')
+    assert intent.kind == "summarize" and intent.path == str(proj)
+
+
+def test_the_script_language_has_editing_verbs(proj):
+    out = ScriptParser().feed(
+        'projectedit "/tmp/x/main.py" replace 2 "import sys"\n'
+        'projectedit "/tmp/x/main.py" delete 3\n'
+        'projectedit "/tmp/x/main.py" import 0 "json"\n'
+        'projectrename "/tmp/x" "Greeter" "Welcomer"\n'
+        'projectoutline "/tmp/x"\n'
+        'projectedit "/tmp/x/main.py" insert 1 <<<\n# note\n>>>\n'
+    )
+    replace, delete, add_import, rename, outline, insert = out
+    assert (replace.direction, replace.count, replace.body) == ("replace", 2, "import sys")
+    assert (delete.direction, delete.count) == ("delete", 3)
+    assert (add_import.direction, add_import.body) == ("import", "json")
+    assert (rename.text, rename.direction, rename.body) == ("/tmp/x", "Greeter", "Welcomer")
+    assert (outline.verb, outline.text) == ("projectoutline", "/tmp/x")
+    assert (insert.direction, insert.count, insert.body) == ("insert", 1, "# note")
+
+
+def test_safety_checks_edits_and_renames(proj):
+    edit = Action("projectedit", "x", text=str(proj / "main.py"), direction="replace", count=2, body="import sys")
+    check = safety.check(edit, None, None, None)
+    assert check.level == safety.REVIEW and "line 2" in check.question and "+import sys" in check.question
+    rename = Action("projectrename", "x", text=str(proj), direction="Greeter", body="Welcomer")
+    check = safety.check(rename, None, None, None)
+    assert check.level == safety.REVIEW and "1 places in 1 files" in check.question
+    outline = Action("projectoutline", "x", text=str(proj))
+    assert safety.check(outline, None, None, None) is None
+
+
+def test_the_executor_does_edits_renames_and_outlines(proj):
+    target = proj / "main.py"
+    remark = run_action(Action("projectedit", "x", text=str(target), direction="import", body="json"))
+    assert remark.startswith("PROJECT_EDITED 1 main.py.esger.bak")
+    assert "import json" in target.read_text(encoding="utf-8")
+    remark = run_action(Action("projectoutline", "x", text=str(proj)))
+    assert remark.startswith("PROJECT_OUTLINE 3") and "main.py" in remark
+    remark = run_action(Action("projectrename", "x", text=str(proj), direction="Greeter", body="Welcomer"))
+    assert remark.startswith("PROJECT_RENAMED 1 1") and "Welcomer" in target.read_text(encoding="utf-8")
+
+
+def test_the_brain_wrapper_edits_renames_and_outlines(proj):
+    brain = ProjectBrain(FakeInner())
+    script = brain.reply(news_turn(f'replace line 2 in main.py with "import sys" in "{proj}"', ""))
+    action = ScriptParser().feed(script)[0]
+    assert (action.verb, action.direction, action.count) == ("projectedit", "replace", 2)
+    out = brain.reply(news_turn("", "PROJECT_EDITED 1 main.py.esger.bak"))
+    assert "replaced line 2 in main.py" in out and "backup" in out
+
+    script = brain.reply(news_turn(f'rename Greeter to Welcomer in the project in "{proj}"', ""))
+    action = ScriptParser().feed(script)[0]
+    assert (action.verb, action.direction, action.body) == ("projectrename", "Greeter", "Welcomer")
+    out = brain.reply(news_turn("", "PROJECT_RENAMED 1 1\nmain.py (1)"))
+    assert "renamed Greeter to Welcomer in 1 places" in out
+
+    script = brain.reply(news_turn(f'outline the codebase in "{proj}"', ""))
+    assert script.startswith("projectoutline")
+    out = brain.reply(news_turn("", "PROJECT_OUTLINE 3\nmain.py — Classes: Greeter"))
+    assert "mapped 3 code files" in out and "Greeter" in out
+
+    # "summarize the project" takes the same outline route
+    script = brain.reply(news_turn(f'summarize the project in "{proj}"', ""))
+    assert script.startswith("projectoutline")
