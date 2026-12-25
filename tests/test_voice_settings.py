@@ -55,10 +55,21 @@ def test_real_detector_ignores_hum_and_hiss():
 
 def test_settings_survive_a_restart(tmp_path):
     file = tmp_path / "settings.json"
-    Settings(provider="openai", keys={"openai": "sk-secret"}, speed="fastest", instructions="मुझे हिंदी में बताओ").save(file)
+    Settings(keys={"esger2": "sk-secret"}, speed="fastest", instructions="मुझे हिंदी में बताओ").save(file)
     assert "sk-secret" not in file.read_text("utf-8")
     again = Settings.load(file)
     assert (again.key, again.speed, again.instructions) == ("sk-secret", "fastest", "मुझे हिंदी में बताओ")
+
+
+def test_old_settings_migrate_to_esger_2_5(tmp_path, monkeypatch):
+    """A settings file from before Esger-2.5-only must not leave the app asking for a removed model's key."""
+    monkeypatch.delenv("ESGER_KEEP_PROVIDER", raising=False)
+    file = tmp_path / "settings.json"
+    Settings(provider="anthropic", keys={"anthropic": "sk-claude"}).save(file)
+    again = Settings.load(file)
+    assert again.provider == "esger2" and again.ready
+    monkeypatch.setenv("ESGER_KEEP_PROVIDER", "1")  # the scripted-model Windows tests ask to keep theirs
+    assert Settings.load(file).provider == "anthropic"
 
 
 @pytest.mark.parametrize("content", ["", "{", "[]", '{"speed": 5, "keys": "x", "resume_after": 2, "unknown": 1}'])

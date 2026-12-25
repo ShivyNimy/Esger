@@ -164,6 +164,7 @@ class App(QObject):
         panel.dismissed.connect(self._dismissed)
         panel.close_wanted.connect(self._close_panel)
         panel.dictation_ready.connect(self._dictation_ready)
+        panel.dictation_silent.connect(self._dictation_silent)
         panel.composing.connect(lambda: self.agent.user_activity("keyboard"))
         panel.mic_toggled.connect(self._mic)
         panel.settings_wanted.connect(self.open_settings)
@@ -270,7 +271,7 @@ class App(QObject):
         """Let Windows do the listening: focus the text box and press Win+H, its dictation shortcut.
         What is said lands in the box as text; when the words stop changing, it is sent on its own."""
         self.panel.mic.setChecked(False)
-        self.panel.input.setFocus()
+        self.panel.appear()  # make this window active first: dictation types where the focus is
         try:
             self.desktop.press(("win", "h"), Cancel())
         except DesktopError:
@@ -307,6 +308,14 @@ class App(QObject):
             self.agent.submit(text)
         else:
             self.panel.input.setText(text)  # still there once a model is set up
+
+    def _dictation_silent(self) -> None:
+        """Win+H was pressed but no words arrived: Windows dictation needs a Microsoft sign-in and internet."""
+        self.panel.add_line(
+            "info",
+            "Still no words in the box. Windows dictation needs a Microsoft sign-in and internet — "
+            "click the box and press Win+H yourself to check it started.",
+        )
 
     def _voice_failed(self, message: str) -> None:
         self.panel.mic.setChecked(False)

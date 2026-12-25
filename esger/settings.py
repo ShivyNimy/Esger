@@ -111,4 +111,9 @@ class Settings:
             if isinstance(value, type(default)) or (isinstance(default, float) and isinstance(value, int)):
                 setattr(settings, f.name, value)
         settings.keys = {name: decrypt(key) for name, key in settings.keys.items() if isinstance(key, str)}
+        if not os.environ.get("ESGER_KEEP_PROVIDER"):
+            # Esger-2.5 is the only model now. A settings file from an older build may still name
+            # Claude/Gemini/OpenAI/a local server (perhaps with no key); migrating here means the
+            # app starts working instead of asking for a key for a model it no longer offers.
+            settings.provider = "esger2"
         return settings

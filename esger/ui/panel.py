@@ -131,6 +131,7 @@ class Panel(QWidget):
     dismissed = Signal()  # the user closed the reply
     close_wanted = Signal()  # the user clicked the panel's cross
     dictation_ready = Signal()  # dictated words stopped changing; send the text in the box
+    dictation_silent = Signal()  # dictation was asked for, but no words arrived in the box
 
     def __init__(self, review_seconds: float = 4) -> None:
         flags = Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
@@ -157,7 +158,8 @@ class Panel(QWidget):
         )
         self.input.setAccessibleName("Tell Esger what to do")
         self.input.returnPressed.connect(self._submit)
-        self._dictation_timer = QTimer(self, interval=1500, singleShot=True, timeout=self._dictation_done)
+        self._dictation_timer = QTimer(self, interval=2000, singleShot=True, timeout=self._dictation_done)
+        self._dictation_watch = QTimer(self, interval=6000, singleShot=True, timeout=self._dictation_silent)
         self.input.textChanged.connect(self._dictation_changed)
         self.mic = t.IconButton("mic", "Speak to Esger")
         self.mic.setCheckable(True)
@@ -377,10 +379,13 @@ class Panel(QWidget):
     def dictation(self, on: bool) -> None:
         """Windows dictation is typing into the box; once the words stop changing, they are sent."""
         self.dictating = on
-        if on and self.input.text().strip():
-            self._dictation_timer.start()
-        elif not on:
+        if on:
+            self._dictation_watch.start()  # if no words arrive, Windows may not have started listening
+            if self.input.text().strip():
+                self._dictation_timer.start()
+        else:
             self._dictation_timer.stop()
+            self._dictation_watch.stop()
 
     def ignore_escape(self) -> None:
         """Swallow the next Esc key event: the one sent to stop Windows dictation, not a real request to close."""
@@ -389,6 +394,7 @@ class Panel(QWidget):
 
     def _dictation_changed(self, text: str) -> None:
         if self.dictating and text.strip():
+            self._dictation_watch.stop()
             self._dictation_timer.start()  # restart: send only after a pause in the words
         else:
             self._dictation_timer.stop()
@@ -396,6 +402,10 @@ class Panel(QWidget):
     def _dictation_done(self) -> None:
         if self.dictating and self.input.text().strip():
             self.dictation_ready.emit()
+
+    def _dictation_silent(self) -> None:
+        if self.dictating and not self.input.text().strip():
+            self.dictation_silent.emit()
 
     def set_level(self, level: float) -> None:
         if abs(level - self.mic.level) > 0.03:

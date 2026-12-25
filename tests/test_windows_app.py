@@ -139,7 +139,12 @@ class Running:
         self.home.mkdir(exist_ok=True)
         if settings is not None:
             (self.home / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
-        self.env = {**os.environ, "APPDATA": str(home), **env}
+        self.env = {
+            **os.environ,
+            "APPDATA": str(home),
+            "ESGER_KEEP_PROVIDER": "1",
+            **env,
+        }  # keep the scripted local model below
         self.env.pop("QT_QPA_PLATFORM", None)  # other tests draw offscreen; this one is about real windows
         self.output = open(home / "output.txt", "w+", encoding="utf-8", errors="replace")
         self.process = subprocess.Popen(COMMAND, env=self.env, stdout=self.output, stderr=subprocess.STDOUT)

@@ -220,6 +220,15 @@ def test_dictated_speech_is_sent_by_itself_when_it_pauses(make):
     assert not app.panel.dictating and app.panel.input.text() == "" and app.panel.isVisible()
 
 
+def test_silent_dictation_says_how_to_check_it(make):
+    """If Win+H never starts typing (no Microsoft sign-in), say so instead of waiting forever."""
+    app = make(settings=Settings("esger2", {}, resume_after=0.2, review_seconds=1))
+    app.panel.mic.setChecked(True)
+    app.panel._dictation_watch.setInterval(20)
+    assert until(lambda: any("Still no words" in line for line in app.panel.reply.lines))
+    assert app.panel.dictating  # still listening if the words do arrive
+
+
 def test_the_cross_closes_the_panel_and_stops_the_work(make):
     app = make('open "notepad"\ntype "' + "x" * 1400 + '"\n')
     assert not app.panel.close_button.isHidden()
