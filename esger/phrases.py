@@ -51,7 +51,50 @@ def phrase(action: Action, name: str = "") -> str:
         onto = f" to {_short(end.name)}" if isinstance(end, Target) and end.kind == "name" else ""
         return f"Dragging {what or 'this'}{onto}"
     if verb == "wait":
-        return f"Waiting for {_short(action.text)}" if action.text and not action.direction else "Waiting"
-    return {"read": "Reading the text", "zoom": "Looking closer", "draw": "Drawing", "look": "Looking"}.get(
-        verb, "Working"
-    )
+        if action.direction == "stable":
+            return "Watching for the screen to settle"
+        if action.direction.startswith("window"):
+            gone = action.direction.endswith("gone")
+            return (
+                f"Waiting for {_short(action.text)} to go" if gone else f"Waiting for the {_short(action.text)} window"
+            )
+        if action.text:
+            return (
+                f"Waiting for {_short(action.text)} to go"
+                if action.direction == "gone"
+                else f"Waiting for {_short(action.text)}"
+            )
+        return "Waiting"
+    if verb in (
+        "projectlist",
+        "projectread",
+        "projectsearch",
+        "projectwrite",
+        "projectreplace",
+        "projectrestore",
+        "projectrun",
+        "projectopen",
+        "projectoutline",
+        "projectedit",
+        "projectrename",
+    ):
+        return {
+            "projectlist": "Listing the files",
+            "projectread": "Reading the file",
+            "projectsearch": "Searching the project",
+            "projectwrite": "Writing the file",
+            "projectreplace": "Changing the file",
+            "projectrestore": "Restoring the backup",
+            "projectrun": "Running the checks",
+            "projectopen": "Opening it",
+            "projectoutline": "Mapping the project",
+            "projectedit": "Editing the file",
+            "projectrename": "Renaming across the project",
+        }[verb]
+    return {
+        "read": "Reading the text",
+        "zoom": "Looking closer",
+        "draw": "Drawing",
+        "look": "Looking",
+        "timer": "Setting a timer",
+    }.get(verb, "Working")

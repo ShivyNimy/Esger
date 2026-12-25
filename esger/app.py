@@ -7,6 +7,7 @@ import getpass
 import logging
 import sys
 import threading
+import time
 from collections.abc import Callable, Coroutine
 from logging.handlers import RotatingFileHandler
 from typing import Any
@@ -19,11 +20,20 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 from . import safety
 from .agent import Agent, Shape
 from .brains import Brain, BrainError, Message, Part, make_brain
-from .brains.check import check as try_model
 from .brains.openai import transcribe
+from .brains.projectbrain import ProjectBrain
 from .desktop import DesktopError, open_desktop
-from .desktop.base import Rect
+from .desktop.base import Cancel, Rect
 from .executor import Executor
+from .i18n import (
+    detect_language,
+    language_code,
+    language_from_instructions,
+    localize_line,
+    normalize_request,
+    speech_done,
+)
+from .i18n import phrase as lang_phrase
 from .phrases import chord, phrase
 from .script import Action
 from .settings import Settings, folder
@@ -34,12 +44,6 @@ from .ui.settings_window import SettingsWindow
 from .voice import Listener, Speaker
 
 log = logging.getLogger("esger")
-WELCOME = "This model needs a key. Google's has a free tier, and Esger-1.0, the built-in model, needs none."
-FIRST_RUN = (
-    "For powerful coding help, Esger is set to Claude Fable 5.2. Add your Anthropic API key in Settings to use it; "
-    "API usage is paid. You can switch to Esger-1.0 for simple offline commands without a key."
-)
-NO_EARS = "Listening needs Gemini or OpenAI. With this model, click the text box and press Win+H to dictate."
 
 
 class QtFace(QObject):
@@ -144,6 +148,7 @@ class App(QObject):
         self.desktop = open_desktop(pointer=self.settings.pointer)
         self.face = QtFace()
         self.agent = Agent(self._brain(), Executor(self.desktop), self.face)
+        self.agent.executor.notify = lambda text: self.later.emit(lambda: self._ring(text))
         self.panel = Panel(self.settings.review_seconds)
         self.overlay = Overlay()
         self.speaker = Speaker()
@@ -151,6 +156,11 @@ class App(QObject):
             self.heard.emit, self.level.emit, self.voice_failed.emit, lambda: self.speaker.speaking
         )
         self.settings_window: SettingsWindow | None = None
+        self._language = language_from_instructions(self.settings.instructions) or "en"
+        self._voice_loop = False  # after a spoken command, keep listening for the next one until told to stop
+        self._task_acted = False  # this task changed something, so its final reply is a completion
+        self._listen_pending = False  # hands-free listening is waiting for Esger to finish speaking
+        self._listen_deadline = 0.0
         self._under: list[tuple[Rect, bytes]] = []  # what the drawings were drawn over
 
         self.watcher = UserWatcher(self.agent.user_activity, self._stop, self.hotkey.emit)
@@ -168,6 +178,10 @@ class App(QObject):
         panel.submitted.connect(self._submit)
         panel.stopped.connect(self._stop)
         panel.dismissed.connect(self._dismissed)
+        panel.close_wanted.connect(self._close_panel)
+        panel.dictation_ready.connect(self._dictation_ready)
+        panel.dictation_silent.connect(self._dictation_silent)
+        panel.dictation_cancelled.connect(self._voice_loop_off)
         panel.composing.connect(lambda: self.agent.user_activity("keyboard"))
         panel.mic_toggled.connect(self._mic)
         panel.settings_wanted.connect(self.open_settings)
@@ -176,6 +190,7 @@ class App(QObject):
         self.voice_failed.connect(self._voice_failed)
         self.hotkey.connect(self._summoned)
         self.later.connect(lambda work: work())
+        self._listen_timer = QTimer(self, interval=100, timeout=self._resume_listening)
         self._stale = QTimer(self, interval=500, timeout=self._check_drawings)
 
         self._tray()
@@ -195,13 +210,15 @@ class App(QObject):
     def _brain(self, settings: Settings | None = None) -> Brain:
         s = settings or self.settings
         url = s.url if s.provider == "local" else ""
-        return make_brain(s.provider, s.key, s.models.get(s.provider, ""), s.speed, url, s.local_sees)
+        return ProjectBrain(make_brain(s.provider, s.key, s.models.get(s.provider, ""), s.speed, url, s.local_sees))
 
     def _apply(self) -> None:
         from .desktop.apps import known_folders
 
         s = self.settings
         self.agent.instructions, self.agent.resume_after = s.instructions, s.resume_after
+        chosen = language_code(getattr(s, "language", "auto"), "auto")
+        self._language = chosen if chosen != "auto" else (language_from_instructions(s.instructions) or self._language)
         self.agent.folders = "\n".join(f"{name}: {path}" for name, path in known_folders().items())
         self.desktop.input.pointer = s.pointer
         self.panel.review_seconds = s.review_seconds
@@ -227,42 +244,59 @@ class App(QObject):
 
     def open_settings(self, problem: str = "") -> None:
         if not (self.settings_window and self.settings_window.isVisible()):
-            self.settings_window = SettingsWindow(self.settings, self._try_out, problem)
+            self.settings_window = SettingsWindow(self.settings, problem)
             self.settings_window.saved.connect(self._saved)
             self.settings_window.show()
         self.settings_window.raise_()
         self.settings_window.activateWindow()
 
-    def _try_out(self, settings: Settings, report: Callable[[bool, str], None]) -> None:
-        brain = self._brain(settings)
-
-        async def attempt() -> tuple[bool, str]:
-            try:
-                return await try_model(brain)
-            finally:
-                await brain.close()
-
-        def finished(result: Any) -> None:
-            ok, message = result if isinstance(result, tuple) else (False, f"It didn't work: {result}")
-            self.later.emit(lambda: report(ok, message))
-
-        self.engine.call(attempt(), finished)
-
     # -- requests --------------------------------------------------------------------------
 
     def _ready(self) -> bool:
-        if not self.settings.ready:
-            self.open_settings(WELCOME)
-        return self.settings.ready
+        return self.settings.ready  # Esger-2.5 is built in, so this is simply true
+
+    def _clear_listen_pending(self) -> None:
+        self._listen_pending = False
+        self._listen_deadline = 0.0
+        self._listen_timer.stop()
+
+    def _voice_loop_off(self) -> None:
+        self._voice_loop = False
+        self._clear_listen_pending()
+
+    def _user_language(self, text: str) -> str:
+        """The language of this request: the setting/instructions if chosen, else its own words
+        (a bare "sí"/"yes" keeps the language already in use)."""
+        setting = language_code(getattr(self.settings, "language", "auto"), "auto")
+        if setting != "auto":
+            return setting
+        if named := language_from_instructions(self.settings.instructions):
+            return named
+        return detect_language(text, self._language)
+
+    def _prepare_request(self, text: str) -> str:
+        """Remember the user's language, and hand Esger-2.5 the equivalent English/Hinglish request."""
+        if text and text.strip():
+            self._language = self._user_language(text)
+        return normalize_request(text, self._language)
 
     def _submit(self, text: str) -> None:
+        self._voice_loop = False  # typed by hand: hands-free listening ends here
+        self._clear_listen_pending()
+        self._task_acted = False
+        if self.panel.dictating:  # Enter was pressed by hand; stop Windows listening too
+            self._stop_dictation()
         self.speaker.hush()
+        prepared = self._prepare_request(text)
         if self._ready():
-            self.agent.submit(text)
+            self.agent.submit(prepared)
         else:
             self.panel.input.setText(text)  # still there once a model is set up
 
     def _stop(self) -> None:
+        self._voice_loop = False
+        self._clear_listen_pending()
+        self._task_acted = False
         self.speaker.hush()
         self.agent.stop()
 
@@ -270,6 +304,8 @@ class App(QObject):
         self.panel.toggle()
         if self.panel.isVisible() and self.settings.ready:
             self.engine.call(self.agent.brain.warm_up())
+            if self._voice_loop and self.settings.provider == "esger2" and not self.panel.dictating:
+                self._maybe_resume_listening()  # resume the hands-free loop, after any speech
 
     # -- voice -----------------------------------------------------------------------------
 
@@ -281,17 +317,94 @@ class App(QObject):
         elif not self._ready():
             self.panel.mic.setChecked(False)
         elif self.settings.provider not in ("gemini", "openai"):
-            self._voice_failed(NO_EARS)
+            self._dictate()  # the built-in models can't transcribe a recording; Windows can listen instead
         else:
             self.listener.start()
 
+    def _dictate(self, announce: bool = True) -> None:
+        """Let Windows do the listening: focus the text box and press Win+H, its dictation shortcut.
+        What is said lands in the box as text; when the words stop changing, it is sent on its own."""
+        self._clear_listen_pending()
+        self.speaker.hush()  # never let Windows dictation hear Esger itself
+        self.panel.mic.setChecked(False)
+        self.panel.appear()  # make this window active first: dictation types where the focus is
+        try:
+            self.desktop.press(("win", "h"), Cancel())
+        except DesktopError:
+            self._voice_loop = False
+            self._voice_failed(
+                lang_phrase(self._language, "dictation_failed")
+                if self._language != "en"
+                else "Windows dictation didn't start. Click the text box and press Win+H to dictate."
+            )
+            return
+        self.panel.dictation(True)
+        if announce:
+            listening = (
+                lang_phrase(self._language, "listening")
+                if self._language != "en"
+                else "Windows is listening — speak, then pause; I'll send it automatically. "
+                "I'll keep listening for the next one; press Esc to stop."
+            )
+            self.panel.add_line("info", listening)
+
+    def _stop_dictation(self) -> None:
+        """Stop Windows' listening with Esc, without letting that Esc clear or close the panel."""
+        if not self.panel.dictating:
+            return
+        self.panel.dictation(False)
+        self.panel.ignore_escape()
+        try:
+            self.desktop.press(("esc",), Cancel())
+        except DesktopError:
+            pass
+
+    def _dictation_ready(self) -> None:
+        """Dictated words stopped changing: stop Windows listening and carry out the request."""
+        text = self.panel.input.text().strip()
+        self._stop_dictation()
+        self.panel.input.clear()
+        if not text:
+            return
+        self.speaker.hush()
+        if self.panel.answer(text):
+            self._voice_loop = True  # keep listening after this question, for the next command
+            return
+        self._task_acted = False
+        self.panel.new_request()
+        prepared = self._prepare_request(text)
+        if self._ready():
+            self._voice_loop = True
+            self.agent.submit(prepared)
+        else:
+            self._voice_loop = False
+            self.panel.input.setText(text)  # still there once a model is set up
+
+    def _dictation_silent(self) -> None:
+        """Win+H was pressed but no words arrived: Windows dictation needs a Microsoft sign-in and internet."""
+        self.panel.add_line(
+            "info",
+            lang_phrase(self._language, "no_words")
+            if self._language != "en"
+            else "Still no words in the box. Windows dictation needs a Microsoft sign-in and internet — "
+            "click the box and press Win+H yourself to check it started.",
+        )
+
     def _voice_failed(self, message: str) -> None:
         self.panel.mic.setChecked(False)
-        self.panel.add_line("error", message)
+        shown = localize_line(message, self._language, "error")
+        self.panel.add_line("error", shown)
+        intro = lang_phrase(self._language, "problem_intro")
+        if shown.lower().startswith(intro.lower()) or shown.lower().startswith("there's a problem"):
+            spoken = shown
+        else:
+            spoken = f"{intro} {shown}"
+        self._say(spoken, force=True)
 
     def _heard(self, wav: bytes) -> None:
         brain = self.agent.brain
         if brain.hears and not self.panel.asking:
+            self._task_acted = False
             self.agent.submit(audio=wav)  # the model listens for itself
             return
 
@@ -305,32 +418,138 @@ class App(QObject):
 
     def _understood(self, text: str) -> None:
         if not self.panel.answer(text):
+            self._task_acted = False
             self.panel.new_request()
             self.panel.add_line("heard", text)
-            self.agent.submit(text)
+            self.agent.submit(self._prepare_request(text))
 
     # -- the agent's events ------------------------------------------------------------------
 
     def _state(self, name: str, detail: str) -> None:
         self.panel.set_state(name, detail)
+        if name == "acting" and detail != "Looking":
+            self._task_acted = True
+        if name == "paused":
+            self._voice_loop = False  # you took over the mouse or keyboard; don't steal the focus back
+            self._clear_listen_pending()
         if name == "idle":
             self.overlay.halo.rest()
+        if name in ("idle", "waiting"):
+            self._maybe_resume_listening()  # listen again for the next command, or the answer to a question
+        if name == "idle":
+            self._task_acted = False
+
+    def _can_listen(self) -> bool:
+        return (
+            self._voice_loop
+            and self.settings.provider == "esger2"
+            and self.panel.isVisible()
+            and not self.panel.closed_by_user
+            and not self.panel.dictating
+            and (not self.panel.busy or self.panel.asking)
+        )
+
+    def _queue_listening(self) -> None:
+        """Wait until Esger has finished speaking, then resume hands-free dictation."""
+        if not self._voice_loop:
+            return
+        self._listen_pending = True
+        if self._listen_deadline < time.monotonic():
+            self._listen_deadline = time.monotonic() + 30
+        self._listen_timer.start()
+
+    def _maybe_resume_listening(self) -> None:
+        if not self._can_listen():
+            return
+        if self.speaker.speaking:
+            self._queue_listening()
+            return
+        self._clear_listen_pending()
+        self._dictate(announce=False)
+
+    def _resume_listening(self) -> None:
+        if not self._listen_pending:
+            self._listen_timer.stop()
+            return
+        if not self._voice_loop or self.settings.provider != "esger2" or self.panel.closed_by_user:
+            self._clear_listen_pending()
+            return
+        if not self.panel.isVisible():
+            self._listen_timer.stop()  # _summoned resumes it when the panel comes back
+            return
+        if self.panel.dictating or (self.panel.busy and not self.panel.asking):
+            return
+        if self.speaker.speaking and time.monotonic() < self._listen_deadline:
+            return
+        self._clear_listen_pending()
+        self._dictate(announce=False)
 
     def _spoke(self, kind: str, text: str) -> None:
         if kind == "heard":
             self.panel.new_request()
-        self.panel.add_line(kind, text)
-        if not self.panel.isVisible():
+        shown = text if kind == "heard" else localize_line(text, self._language, kind)
+        self.panel.add_line(kind, shown)
+        if not self.panel.isVisible() and not self.panel.closed_by_user:
             self.panel.appear(activate=False)
-        self._say(text if kind != "heard" else "")
+        self._say(self._speech_for(kind, text, shown))
+
+    def _speech_for(self, kind: str, text: str, shown: str | None = None) -> str:
+        """What to say aloud for this line, in the user's language. Finished jobs and problems are
+        always spoken (when voice replies are on); progress chatter only while the user is in a
+        voice conversation, so typed work isn't narrated step by step."""
+        clean = " ".join(text.split()).strip()
+        shown = " ".join((shown if shown is not None else clean).split()).strip()
+        if not clean or kind == "heard":
+            return ""
+        if kind == "error":
+            intro = lang_phrase(self._language, "problem_intro")
+            if shown.lower().startswith(("there's a problem", intro.lower())):
+                return shown
+            return f"{intro} {shown}" if self._language != "en" else f"There's a problem. {shown}"
+        if kind == "ask":
+            return shown
+        if kind == "done":
+            return speech_done(clean, shown, self._language, self._task_acted)
+        if kind == "say" and (
+            self._voice_loop
+            or self.panel.mic.isChecked()
+            or getattr(self.listener, "running", False)
+            or getattr(self.listener, "on", False)
+        ):
+            return shown
+        return ""
+
+    def _ring(self, text: str) -> None:
+        """A timer has run out."""
+        text = localize_line(text, self._language, "done")
+        self.panel.add_line("done", text)
+        if not self.panel.closed_by_user:
+            self.panel.appear(activate=False)
+        self.tray.showMessage("Esger", text, app_icon())
+        self.qt.beep()
+        self._say(text, force=True)
 
     def _ask(self, check: safety.Check, settle: Callable[[bool], None]) -> None:
-        self.panel.ask(check, settle)
-        self._say(check.question)
+        question = localize_line(check.question, self._language, "ask")
+        self.panel.ask(safety.Check(check.level, question), settle)
+        self._say(question, force=True)
 
-    def _say(self, text: str) -> None:
-        if text and self.settings.speak and self.panel.mic.isChecked():
+    def _say(self, text: str, force: bool = False) -> None:
+        """Speak `text` if voice replies are on. Never speak over Windows dictation (it would type
+        Esger's own words); a forced message (a question or a finished/problem reply) pauses
+        dictation first, and hands-free listening resumes after the speech ends."""
+        if not text or not self.settings.speak:
+            return
+        if self.panel.dictating:
+            if not force:
+                return
+            self._stop_dictation()
+        try:
+            self.speaker.say(text, self._language)
+        except TypeError:  # a test double with the older one-argument say()
             self.speaker.say(text)
+        if self._voice_loop:
+            self._queue_listening()
 
     # -- drawings ----------------------------------------------------------------------------
 
@@ -368,6 +587,14 @@ class App(QObject):
     def _dismissed(self) -> None:
         self.speaker.hush()
         self._clear()
+
+    def _close_panel(self) -> None:
+        """The cross was clicked: stop work and listening (dictation first, while the panel
+        still has focus), and hide. `closed_by_user` keeps the late "Stopped." from reopening it."""
+        self._stop_dictation()
+        self._stop()
+        self.listener.stop()
+        self.panel.mic.setChecked(False)
 
     # -- tray --------------------------------------------------------------------------------
 
@@ -478,7 +705,6 @@ def run(quiet: bool = False) -> int:
     name = f"esger-{getpass.getuser()}"
     if _show_running(name):
         return 0
-    first_run = not (folder() / "settings.json").exists()
     try:
         app = App(qt)
     except (DesktopError, BrainError) as error:
@@ -489,9 +715,5 @@ def run(quiet: bool = False) -> int:
     server.newConnection.connect(lambda: (server.nextPendingConnection().deleteLater(), app.panel.appear()))
     server.listen(name)
     if not quiet:
-        app.panel.appear()
-        if first_run:
-            app.open_settings(FIRST_RUN)
-        else:
-            app._ready()
+        app.panel.appear()  # Esger-2.5 is built in: no setup, no key, nothing to choose first
     return qt.exec()

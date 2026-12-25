@@ -1,4 +1,4 @@
-"""Esger-2.1, the Rust model, through the provider the app uses. Its own tests are in esger2/ (cargo test)."""
+"""Esger-2.5, the Rust model, through the provider the app uses. Its own tests are in esger2/ (cargo test)."""
 
 import sys
 from pathlib import Path
@@ -81,6 +81,34 @@ async def test_it_starts_again_after_a_crash(brain):
     brain._process.kill()
     brain._process.wait()
     assert brain.reply([Message("user", asked=["volume up"])]).startswith("press volumeup")
+
+
+@built
+async def test_everyday_hands_free_commands(brain):
+    """Said to the microphone with food in hand: media keys, no looking at the screen needed."""
+    assert brain.reply([Message("user", asked=["pause this video"])]).startswith("press playpause\n")
+    assert brain.reply([Message("user", asked=["play the video"])]).startswith("press playpause\n")
+    assert brain.reply([Message("user", asked=["turn the volume up"])]).startswith("press volumeup")
+    assert brain.reply([Message("user", asked=["mute"])]).startswith("press volumemute\n")
+    assert brain.reply([Message("user", asked=["next video"])]).startswith("press nexttrack\n")
+    assert brain.reply([Message("user", asked=["open VS Code"])]).startswith('open "VS Code"')
+
+
+@built
+async def test_coding_and_video_skills(brain):
+    """Common coding jobs come out as real files; named videos are trimmed or converted."""
+    code = brain.reply([Message("user", asked=["write a Python function to sort a list"])])
+    assert code.startswith('open "VS Code"\n')
+    assert "paste <<<\nnumbers = [5, 2, 9, 1, 7]" in code and "sort_list.py" in code
+    assert "\ndone Done — I wrote sort_list.py in VS Code and saved it." in code
+    assert "csv" in brain.reply([Message("user", asked=["write code to read a csv file named students.csv"])])
+    assert 'open("students.csv"' in brain.reply(
+        [Message("user", asked=["read a csv file named students.csv in python"])]
+    )
+    trim = brain.reply([Message("user", asked=["trim video.mp4 from 5 to 20 seconds"])])
+    assert trim.startswith('open "terminal"\n') and "ffmpeg" in trim and "video_trimmed.mp4" in trim
+    assert brain.reply([Message("user", asked=["edit my video"])]).startswith('open "Clipchamp"')
+    assert brain.reply([Message("user", asked=["run main.py"])]).startswith('open "terminal"\n')
 
 
 @built

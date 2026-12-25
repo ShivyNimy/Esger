@@ -1,0 +1,57 @@
+# Screens used while building Esger-2.4: requests that only make sense from what is there. May be tuned on.
+@ class
+Active window: "Physics - Class" (chrome.exe)
+Controls:
+1 tab "Stream" 300,60
+2 tab "Classwork" 380,60
+3 tab "Grades" 460,60
+4 button "Hand in" 900,300
+5 button "Add or create" 900,240
+6 text "Due 14 March" 900,180
+7 link "Chapter 4 notes.pdf" 300,300
+8 button "Class code" 1200,60
+9 button "Close" 1380,12
+? what are my grades	CLICK	3
+? turn in my homework	CLICK	4
+? when is this due	READ	6
+? open the chapter 4 notes	CLICK	7
+? go to classwork	CLICK	2
+? what's the class code	READ	8
+? scroll down	SCROLL_DOWN	none
+? play some music on youtube	YOUTUBE	none
+@ clinic
+Active window: "CarePoint Clinic" (msedge.exe)
+Controls:
+1 link "Find a doctor" 200,60
+2 link "Lab reports" 300,60
+3 link "Prescriptions" 400,60
+4 button "Book appointment" 700,300
+5 button "Reschedule" 700,360
+6 text "Dr. Mehta, Tue 5:30 PM" 300,300
+7 button "Pay ₹600" 700,420
+8 button "Get directions" 300,420
+? i need to see a doctor	CLICK	1
+? show my lab reports	CLICK	2
+? make an appointment	CLICK	4
+? move it to another day	CLICK	5
+? how do i get there	CLICK	8
+? go to prescriptions	CLICK	3
+? pay for it	CLICK	7
+? zoom in	ZOOM_IN	none
+@ recorder
+Active window: "Voice Recorder" (VoiceRecorder.exe)
+Controls:
+1 button "Start recording" 400,700
+2 listitem "Recording 3" 200,200
+3 listitem "Recording 4" 200,240
+4 button "Trim" 700,60
+5 button "Share" 760,60
+6 button "Add a marker" 820,60
+7 button "Delete" 880,60
+8 text "02:41" 600,400
+? record my voice	CLICK	1
+? trim this	CLICK	4
+? put a marker here	CLICK	6
+? play recording 4	DOUBLE	3
+? take a screenshot	SCREENSHOT	none
+? how do i make pasta	GOOGLE	none

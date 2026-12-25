@@ -15,7 +15,7 @@ pub struct Score {
 }
 
 /// The files with hand-written tests, and whether they come with screens. Only the dev ones may be tuned on.
-pub const TESTS: [(&str, bool); 7] = [
+pub const TESTS: [(&str, bool); 16] = [
     ("training/dev.tsv", false),
     ("training/test.tsv", false),
     ("esger2/data/screens_dev.txt", true),
@@ -23,6 +23,15 @@ pub const TESTS: [(&str, bool); 7] = [
     ("esger2/data/skills_dev.tsv", false),
     ("esger2/data/skills_test.tsv", false),
     ("esger2/data/screens_test2.txt", true),
+    ("esger2/data/hard_test.tsv", false),
+    ("esger2/data/screens_test3.txt", true),
+    ("esger2/data/pc_dev.tsv", false),
+    ("esger2/data/pc_test.tsv", false),
+    ("esger2/data/screens_test4.txt", true),
+    ("esger2/data/screens_test5.txt", true),
+    ("esger2/data/hard_test2.tsv", false),
+    ("esger2/data/screens_dev2.txt", true),
+    ("esger2/data/screens_dev3.txt", true),
 ];
 
 /// A request without capitals and punctuation.
@@ -47,7 +56,7 @@ fn normal(program: &str) -> String {
     let command = |c: &str| {
         let mut parts = c.split('|');
         let intent = parts.next().unwrap_or("");
-        let exact = ["TYPE", "FILL", "NOTE", "SAVE_AS", "NAME"].contains(&intent);
+        let exact = ["TYPE", "FILL", "NOTE", "SAVE_AS", "NAME", "EMAIL"].contains(&intent);
         let clean = parts.map(|p| {
             let p = p.trim().trim_end_matches(['.', '!', '?']).trim();
             if exact { p.to_string() } else { p.to_lowercase() }
@@ -94,7 +103,12 @@ pub fn screens(model: &Model, path: &Path) -> std::io::Result<Score> {
                 _ => first.and_then(|c| c.control).map_or("none".into(), |c| c.to_string()),
             };
             s.total += 1;
-            if got.sure >= SURE && got.commands.len() == 1 && first.unwrap().intent == intent && control == want {
+            let sorted = |ids: &str| {
+                let mut ids: Vec<String> = ids.split(',').map(String::from).collect();
+                ids.sort();
+                ids
+            };
+            if got.sure >= SURE && got.commands.len() == 1 && first.unwrap().intent == intent && sorted(&control) == sorted(want) {
                 s.right += 1;
             } else {
                 s.misses.push(format!("{request:?}\n      want {intent} {want}\n      got  {} {control}", shown(&got.commands)));

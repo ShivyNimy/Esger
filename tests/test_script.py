@@ -95,6 +95,12 @@ def test_scroll_wait_drag_open():
     assert one("wait 2").seconds == 2
     assert one('wait "Save As"').text == "Save As"
     assert one('wait gone "Loading"').direction == "gone"
+    a = one('wait "Ready" 120')
+    assert (a.text, a.seconds) == ("Ready", 120)
+    a = one('wait window "Chrome" 60')
+    assert (a.direction, a.text, a.seconds) == ("window", "Chrome", 60)
+    a = one("wait stable")
+    assert (a.direction, a.seconds) == ("stable", 0)
     a = one('drag 10,20 to "Trash"')
     assert (a.target, a.to) == (Target("point", x=10, y=20), Target("name", name="Trash"))
     assert one('open "notepad"').text == "notepad"

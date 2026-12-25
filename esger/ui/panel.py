@@ -31,6 +31,152 @@ YES = {
 YES |= {"haan", "ha", "han", "ji haan", "theek hai", "kar do", "हाँ", "हां", "जी हाँ", "जी हां", "ठीक है", "कर दो"}
 NO = {"no", "n", "nope", "don't", "dont", "do not", "no thanks", "stop", "cancel", "wait"}
 NO |= {"nahi", "nahin", "mat karo", "ruko", "नहीं", "मत करो", "रुको"}
+YES |= {
+    "sí",
+    "si",
+    "vale",
+    "claro",
+    "hazlo",
+    "adelante",
+    "por supuesto",
+    "oui",
+    "ouais",
+    "allez-y",
+    "vas-y",
+    "bien sûr",
+    "bien sur",
+    "d'accord",
+    "daccord",
+    "ja",
+    "klar",
+    "gern",
+    "gerne",
+    "mach",
+    "mach das",
+    "los geht's",
+    "ja bitte",
+    "sim",
+    "pode",
+    "podes",
+    "vai",
+    "faz",
+    "faz isso",
+    "pode ir",
+    "com certeza",
+    "sì",
+    "certo",
+    "va bene",
+    "fallo",
+    "prego",
+    "نعم",
+    "حسنا",
+    "حسناً",
+    "افعل",
+    "تفضل",
+    "да",
+    "конечно",
+    "давай",
+    "хорошо",
+    "делай",
+    "はい",
+    "うん",
+    "お願い",
+    "やって",
+    "いいよ",
+    "네",
+    "예",
+    "좋아",
+    "해",
+    "하세요",
+    "是",
+    "好",
+    "好的",
+    "可以",
+    "做吧",
+    "হ্যাঁ",
+    "হ",
+    "ঠিক আছে",
+    "করো",
+    "হুম",
+    "ஆம்",
+    "சரி",
+    "செய்",
+    "செய்யுங்கள்",
+    "అవును",
+    "సరే",
+    "చేయి",
+    "చేయండి",
+}
+NO |= {
+    "no",
+    "n",
+    "nope",
+    "don't",
+    "dont",
+    "do not",
+    "no thanks",
+    "stop",
+    "cancel",
+    "wait",
+    "no gracias",
+    "para",
+    "detente",
+    "espera",
+    "no lo hagas",
+    "non",
+    "arrête",
+    "arrete",
+    "attends",
+    "nein",
+    "stopp",
+    "warte",
+    "nicht",
+    "mach nicht",
+    "não",
+    "nao",
+    "não faça",
+    "nao faca",
+    "ferma",
+    "fermati",
+    "aspetta",
+    "annulla",
+    "لا",
+    "توقف",
+    "انتظر",
+    "إلغاء",
+    "нет",
+    "стоп",
+    "жди",
+    "отмена",
+    "не делай",
+    "いいえ",
+    "待って",
+    "止めて",
+    "キャンセル",
+    "아니요",
+    "아니",
+    "기다려",
+    "취소",
+    "하지마",
+    "不",
+    "不要",
+    "等一下",
+    "取消",
+    "停",
+    "না",
+    "থামাও",
+    "অপেক্ষা",
+    "বাতিল",
+    "কোরো না",
+    "வேண்டாம்",
+    "நிறுத்து",
+    "காத்திரு",
+    "ரத்து",
+    "వద్దు",
+    "ఆపు",
+    "వేచి ఉండు",
+    "రద్దు",
+}
 
 
 class Orb(QWidget):
@@ -129,6 +275,10 @@ class Panel(QWidget):
     settings_wanted = Signal()
     composing = Signal()  # the user is in the middle of typing a message
     dismissed = Signal()  # the user closed the reply
+    close_wanted = Signal()  # the user clicked the panel's cross
+    dictation_ready = Signal()  # dictated words stopped changing; send the text in the box
+    dictation_silent = Signal()  # dictation was asked for, but no words arrived in the box
+    dictation_cancelled = Signal()  # Esc pressed while dictating: stop the hands-free loop too
 
     def __init__(self, review_seconds: float = 4) -> None:
         flags = Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
@@ -140,6 +290,9 @@ class Panel(QWidget):
         self.review_seconds = review_seconds
         self.busy = False
         self.pinned = False  # there are drawings on screen; the reply stays until the user closes it
+        self.closed_by_user = False  # closed with the cross; a late "Stopped." must not pop it back open
+        self.dictating = False  # Windows dictation is typing into the box; send it when it pauses
+        self._ignore_escape = False  # swallow the Esc sent to stop Windows dictation
         self._answer = None
         self._ends = 0.0
         self._prompt = "What should I do?"
@@ -152,6 +305,9 @@ class Panel(QWidget):
         )
         self.input.setAccessibleName("Tell Esger what to do")
         self.input.returnPressed.connect(self._submit)
+        self._dictation_timer = QTimer(self, interval=2000, singleShot=True, timeout=self._dictation_done)
+        self._dictation_watch = QTimer(self, interval=6000, singleShot=True, timeout=self._dictation_silent)
+        self.input.textChanged.connect(self._dictation_changed)
         self.mic = t.IconButton("mic", "Speak to Esger")
         self.mic.setCheckable(True)
         self.mic.toggled.connect(self._mic)
@@ -164,6 +320,8 @@ class Panel(QWidget):
         self.stop.setCursor(Qt.CursorShape.PointingHandCursor)
         self.stop.clicked.connect(self.stopped)
         self.stop.hide()
+        self.close_button = t.IconButton("close", "Close panel")
+        self.close_button.clicked.connect(self._close_window)
 
         bar = QHBoxLayout()
         bar.setContentsMargins(16, 10, 10, 10)
@@ -174,6 +332,7 @@ class Panel(QWidget):
         bar.addWidget(self.mic)
         bar.addWidget(self.menu)
         bar.addWidget(self.stop)
+        bar.addWidget(self.close_button)
 
         self.heard = QLabel()
         self.heard.setFont(t.font(13))
@@ -364,6 +523,37 @@ class Panel(QWidget):
         self.mic.set_label("Stop listening" if on else "Speak to Esger")
         self.mic_toggled.emit(on)
 
+    def dictation(self, on: bool) -> None:
+        """Windows dictation is typing into the box; once the words stop changing, they are sent."""
+        self.dictating = on
+        if on:
+            self._dictation_watch.start()  # if no words arrive, Windows may not have started listening
+            if self.input.text().strip():
+                self._dictation_timer.start()
+        else:
+            self._dictation_timer.stop()
+            self._dictation_watch.stop()
+
+    def ignore_escape(self) -> None:
+        """Swallow the next Esc key event: the one sent to stop Windows dictation, not a real request to close."""
+        self._ignore_escape = True
+        QTimer.singleShot(300, lambda: setattr(self, "_ignore_escape", False))
+
+    def _dictation_changed(self, text: str) -> None:
+        if self.dictating and text.strip():
+            self._dictation_watch.stop()
+            self._dictation_timer.start()  # restart: send only after a pause in the words
+        else:
+            self._dictation_timer.stop()
+
+    def _dictation_done(self) -> None:
+        if self.dictating and self.input.text().strip():
+            self.dictation_ready.emit()
+
+    def _dictation_silent(self) -> None:
+        if self.dictating and not self.input.text().strip():
+            self.dictation_silent.emit()
+
     def set_level(self, level: float) -> None:
         if abs(level - self.mic.level) > 0.03:
             self.mic.level = level
@@ -377,6 +567,12 @@ class Panel(QWidget):
         self.new_request()
         self.dismissed.emit()
 
+    def _close_window(self) -> None:
+        self.closed_by_user = True
+        self._dismiss()
+        self.close_wanted.emit()  # before hiding, so dictation can be stopped while the panel has focus
+        self.hide()
+
     def _maybe_dismiss(self) -> None:
         if self.busy or self.pinned:
             return
@@ -386,7 +582,13 @@ class Panel(QWidget):
             self._dismiss()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() == Qt.Key.Key_Escape and self._ignore_escape:
+            self._ignore_escape = False
+            return
         if event.key() == Qt.Key.Key_Escape and not self.busy:
+            if self.dictating:
+                self.dictation_cancelled.emit()
+            self.dictation(False)
             if self.input.text():
                 self.input.clear()
             else:
@@ -402,6 +604,7 @@ class Panel(QWidget):
     # -- showing ---------------------------------------------------------------------------
 
     def appear(self, activate: bool = True) -> None:
+        self.closed_by_user = False
         if not self.isVisible():
             screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
             area = screen.availableGeometry()

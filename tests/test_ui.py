@@ -10,7 +10,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QApplication
 
@@ -38,15 +38,16 @@ class PretendWatcher:
 
 
 class PretendSpeaker:
-    speaking = False
-
     def __init__(self) -> None:
         self.said: list[str] = []
+        self.speaking = False
 
     def say(self, text) -> None:
         self.said.append(text)
+        self.speaking = True
 
-    def hush(self) -> None: ...
+    def hush(self) -> None:
+        self.speaking = False
 
 
 class PretendListener:
@@ -83,7 +84,7 @@ def make(qt, monkeypatch, tmp_path):
         desk = FakeDesktop()
         desk.input = SimpleNamespace(pointer="fast")
         monkeypatch.setattr(app_module, "open_desktop", lambda **kw: desk)
-        app = app_module.App(qt, settings or Settings(keys={"gemini": "k"}, resume_after=0.2, review_seconds=1))
+        app = app_module.App(qt, settings or Settings("gemini", {"gemini": "k"}, resume_after=0.2, review_seconds=1))
         app.agent.brain = FakeBrain(*replies)
         app.desk = desk
         app.ends = []  # how each request ended, once the windows know about it
@@ -197,6 +198,92 @@ def test_speech(make):
     assert not app.listener.on
 
 
+def test_the_microphone_dictates_with_windows_when_the_model_has_no_ears(make):
+    """With a built-in model the mic button focuses the text box and presses Win+H for you."""
+    app = make(settings=Settings("esger2", {}, resume_after=0.2, review_seconds=1))
+    app.panel.mic.setChecked(True)
+    assert not app.listener.on and not app.panel.mic.isChecked()
+    assert ("press", "win", "h") in app.desk.log
+    assert "Windows is listening" in app.panel.reply.lines[-1]
+
+
+def test_dictated_speech_is_sent_by_itself_when_it_pauses(make):
+    """Win+H types into the box; when the words stop, Esger stops dictation and carries the request out."""
+    app = make("press playpause\ndone Paused.", settings=Settings("esger2", {}, resume_after=0.2, review_seconds=1))
+    app.panel.mic.setChecked(True)
+    assert app.panel.dictating and ("press", "win", "h") in app.desk.log
+    app.panel._dictation_timer.setInterval(20)
+    app.panel.input.setText("pause this video")  # what Windows dictation types
+    assert until(lambda: ("press", "playpause") in app.desk.log)
+    assert finished(app)
+    assert ("press", "esc") in app.desk.log  # Windows stopped listening before the work started elsewhere
+    assert app.desk.log.index(("press", "esc")) < app.desk.log.index(("press", "playpause"))
+    # The finished command is spoken back, even though dictation leaves the mic button unchecked.
+    assert app.speaker.said == ["Done. Paused."]
+    # Hands-free loop: Esger waits until it has finished speaking before listening again,
+    # so Windows dictation cannot hear and type its own "Done".
+    assert not app.panel.dictating and app.desk.log.count(("press", "win", "h")) == 1
+    app.speaker.speaking = False
+    assert until(lambda: app.panel.dictating and app.desk.log.count(("press", "win", "h")) >= 2)
+    assert app.panel.input.text() == "" and app.panel.isVisible()
+    app.panel._ignore_escape = False  # the synthetic Esc was already delivered; a real one reaches the panel now
+    app.panel.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier))
+    assert not app.panel.dictating and not app._voice_loop  # Esc ends the loop
+
+
+def test_a_typed_job_says_done_when_it_finishes(make):
+    """Voice replies are not tied to the mic button: a typed coding-style job still says Done."""
+    app = make('open "notepad"\ntype "print(1)"\ndone I saved it.')
+    assert not app.panel.mic.isChecked()
+    type_in(app, "write and save the code")
+    assert finished(app)
+    assert app.panel.reply.lines == ["I saved it."]
+    assert app.speaker.said == ["Done. I saved it."]
+
+
+def test_no_speech_when_voice_replies_are_turned_off(make):
+    app = make(
+        "press playpause\ndone Paused.",
+        settings=Settings("esger2", {}, resume_after=0.2, review_seconds=1, speak=False),
+    )
+    type_in(app, "pause this video")
+    assert finished(app)
+    assert app.speaker.said == [] and app.panel.reply.lines == ["Paused."]
+
+
+def test_a_failed_step_says_the_problem_at_once(make):
+    """A step that cannot be done is announced as it happens, then the recovery is announced too."""
+    app = make('click "Nope"\n', "done Recovered.")
+    type_in(app, "click the missing button")
+    assert finished(app)
+    problem = next(line for line in app.panel.reply.lines if line.startswith("There's a problem:"))
+    assert app.speaker.said[0] == problem
+    assert app.speaker.said[-1] == "Done. Recovered."
+    assert app.panel.reply.lines[-1] == "Recovered."
+
+
+def test_silent_dictation_says_how_to_check_it(make):
+    """If Win+H never starts typing (no Microsoft sign-in), say so instead of waiting forever."""
+    app = make(settings=Settings("esger2", {}, resume_after=0.2, review_seconds=1))
+    app.panel.mic.setChecked(True)
+    app.panel._dictation_watch.setInterval(20)
+    assert until(lambda: any("Still no words" in line for line in app.panel.reply.lines))
+    assert app.panel.dictating  # still listening if the words do arrive
+
+
+def test_the_cross_closes_the_panel_and_stops_the_work(make):
+    app = make('open "notepad"\ntype "' + "x" * 1400 + '"\n')
+    assert not app.panel.close_button.isHidden()
+    type_in(app, "go")
+    assert until(lambda: len(app.desk.text) > 20)
+    app.panel.close_button.click()
+    assert app.panel.isHidden() and app.panel.closed_by_user
+    assert finished(app) and app.ends == ["stopped"]
+    assert app.panel.isHidden()  # the "Stopped." line must not reopen a panel the user just closed
+    app.panel.appear()
+    assert app.panel.isVisible() and not app.panel.closed_by_user
+
+
 def test_drawings_go_away_when_the_screen_underneath_changes(make):
     app = make('open "notepad"\ndraw circle "Text editor" "Write here"\ndone Look at the circle.')
     type_in(app, "where do I write?")
@@ -213,36 +300,21 @@ def test_drawings_go_away_when_the_screen_underneath_changes(make):
     assert until(lambda: not app.overlay.shapes, 2) and not app.panel.pinned
 
 
-def test_without_a_key_the_settings_open_and_the_request_is_kept(make, tmp_path):
-    app = make(settings=Settings())
-    type_in(app, "open notepad")
-    assert app.settings_window and app.settings_window.isVisible() and app.panel.input.text() == "open notepad"
-    app.settings_window.key.setText(" my-key ")
-    app.settings_window._save()
-    assert app.settings.key == "my-key" and Settings.load(tmp_path / "settings.json").key == "my-key"
-    assert app.agent.brain.key == "my-key" and not app.settings_window.isVisible()
+def test_settings_offer_only_esger_2_5(qt):
+    from esger.brains import PROVIDERS
 
-
-def test_settings_remember_each_providers_key(qt):
-    tried = []
-    window = SettingsWindow(Settings(), lambda settings, report: (tried.append(settings), report(False, "No.")))
+    assert list(PROVIDERS) == ["esger2"]
+    assert Settings().provider == "esger2" and Settings().ready  # built in: no key, no setup
+    window = SettingsWindow(Settings("gemini", {"gemini": "old-key"}))
     window.show()
-    window._try()
-    assert not tried and "key" in window.result.text()
-    window.key.setText("google-key")
-    window.provider.setCurrentIndex(window.provider.findData("openai"))
-    assert window.key.text() == "" and window.url.isHidden()
-    window.key.setText("openai-key")
-    window.provider.setCurrentIndex(window.provider.findData("gemini"))
-    assert window.key.text() == "google-key"
-    window.provider.setCurrentIndex(window.provider.findData("local"))
-    assert not window.url.isHidden()
-    window._try()
-    assert tried[0].provider == "local" and window.result.text() == "No." and window.test.isEnabled()
+    assert window.model_name.text().startswith("Esger-2.5")
+    assert "problems aloud" in window.speak.text()
+    assert not hasattr(window, "provider") and not hasattr(window, "key") and not hasattr(window, "url")
+    window.instructions.setPlainText("Reply in Hindi.")
     got = []
     window.saved.connect(got.append)
     window._save()
-    assert got[0].keys == {"gemini": "google-key", "openai": "openai-key", "local": ""}
+    assert got[0].provider == "esger2" and got[0].instructions == "Reply in Hindi." and got[0].ready
 
 
 def test_shortcut_field_takes_the_keys_you_press(qt):

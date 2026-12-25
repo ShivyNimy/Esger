@@ -3,15 +3,21 @@
 from __future__ import annotations
 
 import difflib
+import os
 import re
+import shutil
+import subprocess
+import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from typing import Any
+from pathlib import Path
+from typing import Any, Protocol
 
 from PIL import ImageChops
 
-from . import safety
+from . import project, safety
 from .desktop.base import Cancel, Desktop, DesktopError, Element, Frame, Rect, Snapshot, Window
 from .script import Action, Target
 
@@ -22,6 +28,16 @@ _ROLE_KIN = [
     {"button", "menuitem", "link", "tab", "listitem", "image", "custom"},
     {"edit", "document", "combobox", "spinner"},
 ]
+
+
+class Reader(Protocol):
+    """Reads a picture of the screen: lines of text and button pictures, with their places."""
+
+    def see(self, frame: Frame) -> tuple[list[tuple[str, Rect]], list[tuple[str, Rect]]]: ...
+
+
+FIRST_READ = 1_000_000  # numbers for what was read off the picture start here, far above those of real controls
+_WINDOW_BUTTONS = {"minimize", "maximize", "restore", "close", "system", "system menu bar", "application"}
 
 
 @dataclass(slots=True)
@@ -55,6 +71,20 @@ def _norm(name: str) -> str:
     return " ".join(name.split()).strip(" :*")
 
 
+_SYNONYMS = (
+    {"settings", "gear", "cog", "preferences"},
+    {"delete", "trash", "bin"},
+    {"search", "magnifier", "find"},
+    {"save", "floppy"},
+    {"home", "house"},
+    {"refresh", "reload"},
+)
+
+
+def _tokens(text: str) -> list[str]:
+    return re.findall(r"[^\W_]+", text)
+
+
 def match_score(wanted: str, element: Element) -> int:
     want, have = _norm(wanted), _norm(element.name)
     if not want:
@@ -69,6 +99,23 @@ def match_score(wanted: str, element: Element) -> int:
                 return 60
             if have.startswith(want):
                 return 50
+        want_list, have_list = _tokens(want), _tokens(have)
+        want_tokens, have_tokens = set(want_list), set(have_list)
+        if want_tokens and have_tokens:
+            if have_tokens <= want_tokens:
+                # A lone first word (waiting for "File name:", only "File" on screen yet)
+                # must not count as found; the head (last) word may.
+                if len(have_tokens) >= 2:
+                    return 70
+                if have_list and want_list and have_list[0] == want_list[-1]:
+                    return 60
+            elif want_tokens <= have_tokens and len(want_tokens) >= 2:
+                return 55
+            if any(want_tokens & group and have_tokens & group for group in _SYNONYMS):
+                return 48
+            shared = len(want_tokens & have_tokens)
+            if shared >= 2 and shared / min(len(want_tokens), len(have_tokens)) >= 0.5:
+                return 45
     if element.value and _norm(element.value) == want:
         return 40
     return 0
@@ -125,6 +172,9 @@ class Executor:
         self._pool = ThreadPoolExecutor(2, thread_name_prefix="observe")
         self._last_line = ""
         self._before: Any = None
+        self.reader: Reader | None = None  # set for a model that can't look at pictures itself
+        self.notify: Callable[[str], Any] | None = None  # tells the user something later, for timers
+        self._read_ids: dict[tuple[str, Rect], int] = {}
 
     # -- looking -----------------------------------------------------------------------
 
@@ -133,12 +183,54 @@ class Executor:
         self._known.clear()
         self.pending = ""
         self._last_line = ""
+        self._read_ids.clear()
 
-    def _snapshot(self) -> Snapshot:
+    def _snapshot(self, read: bool = False) -> Snapshot:
+        """The controls of the active window. If it doesn't tell what is in it, or on request, also the text on it."""
         snapshot = self.desktop.snapshot()
+        if self.reader and snapshot.window and (read or self._mute(snapshot)):
+            snapshot.elements.extend(self._read(snapshot))
         for e in snapshot.elements:
             self._known[e.id] = e
         return snapshot
+
+    @staticmethod
+    def _mute(snapshot: Snapshot) -> bool:
+        """Whether this window keeps what is in it to itself: hardly a control with a name, apart from its frame's."""
+        title = _norm(snapshot.window.title) if snapshot.window else ""
+        named = {_norm(e.name) for e in snapshot.elements} - _WINDOW_BUTTONS - {"", title}
+        return snapshot.slow or len(named) < 4
+
+    def _read(self, snapshot: Snapshot) -> list[Element]:
+        window = snapshot.window
+        area = window.rect.intersect(self.desktop.grab(320).area)
+        if area.width < 20 or area.height < 20:
+            return []
+        frame = self.desktop.grab(max(area.width, area.height), area)
+        see = getattr(self.reader, "see", None)
+        texts, icons = see(frame) if see else (self.reader.read(frame), [])
+        found = []
+        for text, rect in texts:
+            wanted = _norm(text)
+            if self.desktop.is_own(self.desktop.window_at(*rect.center)):
+                continue
+            known = (e for e in snapshot.elements if e.rect.contains(*rect.center) and e.rect.height < 4 * rect.height)
+            if any(wanted in _norm(f"{e.name} {e.value}") for e in known):
+                continue
+            number = self._read_ids.setdefault((text, rect), FIRST_READ + len(self._read_ids))
+            # Not "text": safety.py doesn't take that for something that can be pressed, and this may well be a button.
+            found.append(Element(number, "custom", text, rect, hwnd=window.hwnd))
+        for name, rect in icons:
+            if self.desktop.is_own(self.desktop.window_at(*rect.center)):
+                continue
+            if any(e.rect.contains(*rect.center) for e in found):
+                continue  # the picture was read as text already; don't add it twice
+            known = (e for e in snapshot.elements if e.rect.contains(*rect.center) and e.rect.height < 4 * rect.height)
+            if any(_norm(name) in _norm(f"{e.name} {e.value}") for e in known):
+                continue
+            number = self._read_ids.setdefault((name, rect), FIRST_READ + len(self._read_ids))
+            found.append(Element(number, "button", name, rect, hwnd=window.hwnd))
+        return found
 
     def observe(self, vision: bool = True) -> View:
         """Screenshot and controls, taken at the same moment."""
@@ -192,10 +284,14 @@ class Executor:
         last_look: Any = None
         last_motion = start
         matches: list[Element] = []
+        read_at = start + 0.5  # by then, a control that the app tells about would be there
         while True:
             cancel.check()
-            snapshot = self._snapshot()
+            read = time.monotonic() >= read_at
+            snapshot = self._snapshot(read)
             matches = find(snapshot, target)
+            if read:
+                read_at = time.monotonic() + 1.0
             if len(matches) == 1 and "disabled" not in matches[0].states:
                 return matches[0]
             if len(matches) > 1:
@@ -253,14 +349,17 @@ class Executor:
             element = self._wait_for(target, cancel, patience)
         return self._spot(element, cancel)
 
+    def _where(self, element: Element) -> Rect | None:
+        return element.rect if element.id >= FIRST_READ else self.desktop.locate(element)
+
     def _spot(self, element: Element, cancel: Cancel) -> Spot:
-        rect = self.desktop.locate(element)
+        rect = self._where(element)
         if rect is None:
             raise DesktopError(f'{element.role} "{element.name}" is no longer on screen.')
         if element.rect.intersect(rect).empty:  # it moved since we looked; make sure it has stopped
             for _ in range(10):
                 cancel.sleep(0.04)
-                again = self.desktop.locate(element)
+                again = self._where(element)
                 if again is None or again == rect:
                     break
                 rect = again
@@ -268,13 +367,21 @@ class Executor:
             rect = rect.intersect(element.rect)  # only the part that is really visible
         x, y = rect.center
         if element.hwnd:
-            over = self.desktop.window_at(x, y)
-            if over and over != element.hwnd and not self.desktop.is_own(over):
-                self.desktop.focus(element.hwnd)
-                cancel.sleep(0.05)
+            focused = False
+            for attempt in range(12):
                 over = self.desktop.window_at(x, y)
-                if over and over != element.hwnd and not self.desktop.is_own(over):
-                    raise DesktopError(f'"{element.name}" is covered by another window. Close or move that first.')
+                if not over or over == element.hwnd or self.desktop.is_own(over):
+                    break
+                if not focused:
+                    self.desktop.focus(element.hwnd)
+                    focused = True
+                cancel.sleep(0.05 if attempt < 4 else 0.1)  # a window that is still opening takes a moment
+                now = self._where(element)
+                if now:
+                    seen = now.intersect(element.rect)
+                    x, y = (now if seen.empty else seen).center
+            else:
+                raise DesktopError(f'"{element.name}" is covered by another window. Close or move that first.')
         return Spot(x, y, element)
 
     # -- acting ------------------------------------------------------------------------
@@ -312,7 +419,7 @@ class Executor:
             self.desktop.move(spot.x, spot.y, cancel)
             if not spot.element:
                 return
-            rect = self.desktop.locate(spot.element)
+            rect = self._where(spot.element)
             if rect and rect.contains(spot.x, spot.y):
                 return
             moved = self._spot(spot.element, cancel)  # raises if it is gone
@@ -322,7 +429,7 @@ class Executor:
         spot = plan.spot
         assert spot
         self._aim(spot, cancel)
-        before = self.desktop.locate(spot.element) if spot.element else None
+        before = self._where(spot.element) if spot.element else None
         for n in range(plan.action.count):
             if n:
                 cancel.sleep(0.05)
@@ -332,7 +439,7 @@ class Executor:
         self.pending = ""
         # Apps report positions a few milliseconds late, so a page that shifts at the very moment of the
         # click can make it miss. Clicking again could do something twice, so leave that to the model.
-        after = self.desktop.locate(spot.element) if spot.element else None
+        after = self._where(spot.element) if spot.element else None
         if before and after and before != after and not after.contains(spot.x, spot.y):
             return "it moved during the click, so check that the click registered"
         return ""
@@ -488,23 +595,106 @@ class Executor:
         cancel.sleep(0.05)
         return f'"{best[1].title}" is in front'
 
+    _WAIT_GENERIC = {
+        "the",
+        "a",
+        "an",
+        "window",
+        "app",
+        "screen",
+        "page",
+        "open",
+        "opened",
+        "dialog",
+        "to",
+        "is",
+        "are",
+        "appears",
+        "appear",
+        "shows",
+        "show",
+        "visible",
+        "comes",
+        "come",
+        "up",
+    }
+
+    def _window_matches(self, text: str) -> bool:
+        """Whether some open window's title or app matches `text` (for “wait for Chrome”)."""
+        wanted = {token for token in _tokens(_norm(text)) if token not in self._WAIT_GENERIC}
+        if not wanted:
+            return False
+        for window in self.desktop.windows():
+            have = set(_tokens(_norm(f"{window.title} {window.app}")))
+            if wanted <= have:
+                return True
+        return False
+
+    def _wait_stable(self, cancel: Cancel, timeout: float) -> str:
+        """Wait until the screen stops changing (a download, install or page load finishing)."""
+        deadline = time.monotonic() + timeout
+        last = self.desktop.thumbnail()
+        still_since = time.monotonic()
+        while time.monotonic() < deadline:
+            cancel.sleep(0.03)
+            now = self.desktop.thumbnail()
+            if self.changed(last, now):
+                last = now
+                still_since = time.monotonic()
+            elif time.monotonic() - still_since >= 0.3:
+                return "the screen settled"
+        raise DesktopError(f"the screen did not settle after {timeout:g} seconds.")
+
     def _do_wait(self, plan: Plan, cancel: Cancel) -> str:
         action = plan.action
+        if action.direction == "stable":
+            return self._wait_stable(cancel, min(600.0, action.seconds) if action.seconds else 25.0)
+        if action.direction.startswith("window"):
+            gone = action.direction == "window_gone"
+            timeout = min(600.0, action.seconds) if action.seconds else 25.0
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
+                if self._window_matches(action.text) != gone:
+                    return ""
+                cancel.sleep(0.1)
+            state = "is still there" if gone else "did not appear"
+            raise DesktopError(f'window "{action.text}" {state} after {timeout:g} seconds.')
         if not action.text:
             cancel.sleep(action.seconds)
             return ""
+        timeout = min(600.0, action.seconds) if action.seconds else 25.0
         target = Target("name", name=action.text)
-        deadline = time.monotonic() + 25
+        deadline = time.monotonic() + timeout
+        next_read = time.monotonic() + 0.5  # then read the screen itself about once a second
         while time.monotonic() < deadline:
-            found = bool(find(self._snapshot(), target))
+            read = time.monotonic() >= next_read
+            found = bool(find(self._snapshot(read), target))
+            if read:
+                next_read = time.monotonic() + 1.0
+            if not found:
+                found = self._window_matches(action.text)
             if found != (action.direction == "gone"):
                 return ""
             cancel.sleep(0.1)
         state = "is still there" if action.direction == "gone" else "did not appear"
-        raise DesktopError(f'"{action.text}" {state} after 25 seconds.')
+        raise DesktopError(f'"{action.text}" {state} after {timeout:g} seconds.')
+
+    def _do_timer(self, plan: Plan, cancel: Cancel) -> None:
+        if self.notify is None:
+            raise DesktopError("there is nothing here to ring when the time is up.")
+        what = plan.action.text or f"{plan.action.seconds:g} seconds"
+        timer = threading.Timer(plan.action.seconds, self.notify, [f"Time's up: {what}."])
+        timer.daemon = True  # it shouldn't keep Esger from closing
+        timer.start()
 
     def _do_read(self, plan: Plan, cancel: Cancel) -> str:
-        text = self.desktop.read_text(plan.spot.element if plan.spot else None).strip()
+        element = plan.spot.element if plan.spot else None
+        if element and element.id >= FIRST_READ:
+            text = element.name
+        else:
+            text = self.desktop.read_text(element).strip()
+        if not text and self.reader and not element:
+            text = "\n".join(e.name for e in self._snapshot(read=True).elements if e.id >= FIRST_READ)
         if not text:
             raise DesktopError("there is no readable text there; use the screenshot, or zoom.")
         if len(text) > READ_LIMIT:
@@ -527,3 +717,121 @@ class Executor:
             raise DesktopError("that area is too small to zoom into.")
         self._zoom = rect
         return "enlarged in the second picture"
+
+    # -- project files -------------------------------------------------------------------
+    # Deterministic file work, done on this PC. Results come back as remarks the brain
+    # reads on the next turn (see esger/brains/projectbrain.py, which drives these verbs).
+
+    @staticmethod
+    def _path(action: Action) -> Path:
+        return project.expand(action.text)
+
+    def _do_projectlist(self, plan: Plan, cancel: Cancel) -> str:
+        cancel.check()
+        try:
+            count, listing = project.list_project(self._path(plan.action))
+        except project.ProjectError as error:
+            raise DesktopError(str(error)) from error
+        return f"PROJECT_LIST {count}\n{listing}"
+
+    def _do_projectread(self, plan: Plan, cancel: Cancel) -> str:
+        cancel.check()
+        try:
+            text, total, lines = project.read_project_file(self._path(plan.action))
+        except project.ProjectError as error:
+            raise DesktopError(str(error)) from error
+        return f"PROJECT_READ {total} {lines}\n{text}"
+
+    def _do_projectsearch(self, plan: Plan, cancel: Cancel) -> str:
+        cancel.check()
+        try:
+            count, hits = project.search_project(self._path(plan.action), plan.action.direction)
+        except project.ProjectError as error:
+            raise DesktopError(str(error)) from error
+        return f"PROJECT_SEARCH {count}\n{hits}"
+
+    def _do_projectwrite(self, plan: Plan, cancel: Cancel) -> str:
+        cancel.check()
+        action = plan.action
+        try:
+            size, backup = project.write_project_file(
+                self._path(action), action.body, append=action.direction == "append"
+            )
+        except project.ProjectError as error:
+            raise DesktopError(str(error)) from error
+        return f"PROJECT_WROTE {size} {backup}"
+
+    def _do_projectreplace(self, plan: Plan, cancel: Cancel) -> str:
+        cancel.check()
+        action = plan.action
+        try:
+            count, backup = project.replace_in_file(self._path(action), action.direction, action.body)
+        except project.ProjectError as error:
+            raise DesktopError(str(error)) from error
+        return f"PROJECT_REPLACED {count} {backup}"
+
+    def _do_projectoutline(self, plan: Plan, cancel: Cancel) -> str:
+        cancel.check()
+        try:
+            count, listing = project.project_outline(self._path(plan.action))
+        except project.ProjectError as error:
+            raise DesktopError(str(error)) from error
+        return f"PROJECT_OUTLINE {count}\n{listing[:3500]}"
+
+    def _do_projectedit(self, plan: Plan, cancel: Cancel) -> str:
+        cancel.check()
+        action = plan.action
+        try:
+            count, backup = project.edit_lines(
+                self._path(action), action.direction or "replace", action.count, action.body
+            )
+        except project.ProjectError as error:
+            raise DesktopError(str(error)) from error
+        return f"PROJECT_EDITED {count} {backup}"
+
+    def _do_projectrename(self, plan: Plan, cancel: Cancel) -> str:
+        cancel.check()
+        action = plan.action
+        try:
+            files, places, details = project.rename_symbol(
+                self._path(action), action.direction, action.body
+            )
+        except project.ProjectError as error:
+            raise DesktopError(str(error)) from error
+        return f"PROJECT_RENAMED {files} {places}\n" + " · ".join(details)
+
+    def _do_projectrestore(self, plan: Plan, cancel: Cancel) -> str:
+        cancel.check()
+        try:
+            size, backup, undo = project.restore_backup(self._path(plan.action))
+        except project.ProjectError as error:
+            raise DesktopError(str(error)) from error
+        return f"PROJECT_RESTORED {size} {backup} {undo}".rstrip()
+
+    def _do_projectrun(self, plan: Plan, cancel: Cancel) -> str:
+        cancel.check()
+        action = plan.action
+        try:
+            passed, code, output, command = project.run_project_check(self._path(action), action.direction or "tests")
+        except project.ProjectError as error:
+            raise DesktopError(str(error)) from error
+        return f"PROJECT_RUN {'ok' if passed else 'failed'} {code} {command}\n{output}"
+
+    def _do_projectopen(self, plan: Plan, cancel: Cancel) -> str:
+        cancel.check()
+        path = self._path(plan.action)
+        if not path.exists():
+            raise DesktopError(f'"{path}" does not exist')
+        if plan.action.direction == "vscode":
+            code = shutil.which("code")
+            if not code:
+                raise DesktopError('the "code" command for VS Code was not found on this PC.')
+            subprocess.Popen([code, str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603 - the user's own editor and folder
+        elif os.name == "nt":
+            os.startfile(path)  # noqa: S606 - opening the user's folder/file
+        else:
+            opener = shutil.which("xdg-open")
+            if not opener:
+                raise DesktopError("xdg-open was not found, so I cannot open it here.")
+            subprocess.Popen([opener, str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
+        return f"PROJECT_OPENED {path}"

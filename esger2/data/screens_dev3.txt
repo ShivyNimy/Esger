@@ -1,0 +1,113 @@
+# For choosing between checkpoints of Esger-2.4: more requests that only make sense from the screen. May be tuned on.
+@ parcel
+Active window: "Track shipment - SwiftShip" (chrome.exe)
+Controls:
+1 link "Home" 100,60
+2 button "Track another parcel" 700,500
+3 button "Report a problem" 700,560
+4 button "Change delivery address" 700,620
+5 text "Arriving Thursday by 8 PM" 400,240
+6 text "Out for delivery" 400,280
+7 link "Chat with support" 1200,700
+8 button "Get SMS updates" 1000,240
+? it never arrived	CLICK	3
+? send it to a different address	CLICK	4
+? talk to someone	CLICK	7
+? text me when it moves	CLICK	8
+? when will it come	READ	5
+? i have a second parcel to look up	CLICK	2
+? take me to the home page	CLICK	1
+? maximize this window	MAXIMIZE	none
+@ hotel
+Active window: "Lakeview Inn - Rooms" (msedge.exe)
+Controls:
+1 button "Check availability" 900,200
+2 link "Photos" 200,60
+3 link "Guest reviews" 280,60
+4 link "Amenities" 360,60
+5 button "Save to wishlist" 1200,200
+6 button "Show on map" 1200,260
+7 text "₹4,200 per night" 900,140
+8 checkbox "Breakfast included" 200,400 off
+9 button "Contact host" 1200,320
+? is there any space left	CLICK	1
+? what do other people think of it	CLICK	3
+? let me see pictures of the place	CLICK	2
+? where is it exactly	CLICK	6
+? i might book this later	CLICK	5
+? ask the owner something	CLICK	9
+? how much does it cost	READ	7
+@ player
+Active window: "Night Drive - Tunes" (Tunes.exe)
+Controls:
+1 button "Previous track" 600,860
+2 button "Pause" 660,860
+3 button "Next track" 720,860
+4 button "Shuffle" 780,860
+5 button "Repeat" 540,860
+6 button "Lyrics" 1100,860
+7 button "Add to favourites" 400,860
+8 button "Queue" 1150,860
+9 button "Follow artist" 1000,200
+? i love this song	CLICK	7
+? show me the words	CLICK	6
+? mix up the order	CLICK	4
+? what's playing after this	CLICK	8
+? play the one before	CLICK	1
+? keep up with this singer	CLICK	9
+? click shuffle	CLICK	4
+@ docs
+Active window: "Q3 plan - Writer" (chrome.exe)
+Controls:
+1 button "Share" 1300,60
+2 button "Version history" 500,60
+3 button "Comment" 1240,60
+4 button "Insert image" 400,110
+5 button "Bold" 200,110
+6 button "Undo" 100,110
+7 button "Translate document" 600,60
+8 button "Word count" 700,60
+9 button "Page setup" 800,60
+? let my team see this	CLICK	1
+? go back to yesterday's copy	CLICK	2
+? how long is this document	CLICK	8
+? put a picture here	CLICK	4
+? make this thicker	CLICK	5
+? turn it into french	CLICK	7
+? leave a remark	CLICK	3
+? change the margins	CLICK	9
+? search the web for paper sizes	GOOGLE	none
+@ game
+Active window: "Star Farm" (StarFarm.exe)
+Controls:
+1 custom "Continue" 640,300
+2 custom "New game" 640,360
+3 custom "Load game" 640,420
+4 custom "Options" 640,480
+5 custom "Exit to desktop" 640,540
+6 custom "Achievements" 640,600
+? start from the beginning	CLICK	2
+? carry on where i left off	CLICK	1
+? open an old save	CLICK	3
+? i'm done playing	CLICK	5
+? what trophies do i have	CLICK	6
+? change how it plays	CLICK	4
+? press options	CLICK	4
+@ bank
+Active window: "Accounts - Union Net" (msedge.exe)
+Controls:
+1 link "Transfer money" 200,200
+2 link "Statements" 200,240
+3 link "Pay bills" 200,280
+4 link "Block card" 200,320
+5 link "Update phone number" 200,360
+6 button "Log out" 1300,60
+7 text "Balance: ₹18,240" 700,200
+8 link "Open a deposit" 200,400
+? i lost my card	CLICK	4
+? send some cash to my brother	CLICK	1
+? get me out of my account	CLICK	6
+? i have a new mobile number	CLICK	5
+? show what i spent last month	CLICK	2
+? the electricity is due	CLICK	3
+? fly me to the moon	UNSUPPORTED	none

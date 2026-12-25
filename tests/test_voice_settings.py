@@ -1,7 +1,9 @@
 import json
 import math
+import queue
 import random
 import struct
+import threading
 
 import pytest
 
@@ -22,6 +24,18 @@ def run(pattern):
             if pcm := segmenter.feed(LOUD if voiced else QUIET):
                 found.append(len(pcm) // voice.FRAME_BYTES)
     return found
+
+
+def test_hushing_the_speaker_drops_queued_messages():
+    """Stop/new work must not let an old completion or problem speak late."""
+    speaker = voice.Speaker.__new__(voice.Speaker)  # no thread: just the queue state
+    speaker.speaking, speaker._hush = True, threading.Event()
+    speaker._jobs = queue.Queue()
+    speaker._jobs.put("old")
+    speaker.hush()
+    assert not speaker.speaking and speaker._jobs.empty()
+    speaker.say("new")
+    assert speaker.speaking and not speaker._hush.is_set() and speaker._jobs.get_nowait() == "new"
 
 
 def test_two_sentences_become_two_requests():
@@ -55,10 +69,21 @@ def test_real_detector_ignores_hum_and_hiss():
 
 def test_settings_survive_a_restart(tmp_path):
     file = tmp_path / "settings.json"
-    Settings(provider="openai", keys={"openai": "sk-secret"}, speed="fastest", instructions="मुझे हिंदी में बताओ").save(file)
+    Settings(keys={"esger2": "sk-secret"}, speed="fastest", instructions="मुझे हिंदी में बताओ").save(file)
     assert "sk-secret" not in file.read_text("utf-8")
     again = Settings.load(file)
     assert (again.key, again.speed, again.instructions) == ("sk-secret", "fastest", "मुझे हिंदी में बताओ")
+
+
+def test_old_settings_migrate_to_esger_2_5(tmp_path, monkeypatch):
+    """A settings file from before Esger-2.5-only must not leave the app asking for a removed model's key."""
+    monkeypatch.delenv("ESGER_KEEP_PROVIDER", raising=False)
+    file = tmp_path / "settings.json"
+    Settings(provider="anthropic", keys={"anthropic": "sk-claude"}).save(file)
+    again = Settings.load(file)
+    assert again.provider == "esger2" and again.ready
+    monkeypatch.setenv("ESGER_KEEP_PROVIDER", "1")  # the scripted-model Windows tests ask to keep theirs
+    assert Settings.load(file).provider == "anthropic"
 
 
 @pytest.mark.parametrize("content", ["", "{", "[]", '{"speed": 5, "keys": "x", "resume_after": 2, "unknown": 1}'])

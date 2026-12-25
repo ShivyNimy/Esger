@@ -13,7 +13,9 @@ pub const SPANS: &[(&str, usize, usize)] = &[
     ("CLICK", 0, 1), ("DOUBLE", 0, 1), ("RIGHT", 0, 1), ("SCROLL_TO", 1, 1), ("KEYS", 1, 1), ("FIND", 1, 1),
     ("CALC", 1, 1), ("SHOW", 1, 1), ("NEW_FOLDER", 1, 1), ("RENAME", 1, 1),
     ("CLICK_ALL", 1, 1), ("CLICK_UNTIL", 2, 2), ("CLICK_WHILE", 1, 1), ("WAIT_FOR", 1, 1), ("WAIT_GONE", 1, 1),
-    ("WAIT", 1, 1), ("READ", 1, 1), ("CHECK", 1, 1), ("HOW_MANY", 1, 1),
+    ("WAIT", 1, 1), ("READ", 1, 1), ("CHECK", 1, 1), ("HOW_MANY", 1, 1), ("PICK", 2, 2),
+    ("TURN_ON", 1, 1), ("TURN_OFF", 1, 1), ("VOLUME_TO", 1, 1), ("SEARCH_ON", 2, 2), ("TIMER", 1, 1), ("EMAIL", 1, 2),
+    ("DRAG", 2, 2),
 ];
 pub const PLAIN: &[&str] = &["SAVE", "SCROLL_DOWN", "SCROLL_UP", "TIME", "DATE", "TICK_ALL", "UNTICK_ALL", "DESCRIBE", "READ_PAGE", "AGAIN"];
 /// (name, keys, what to tell the user)
@@ -39,7 +41,9 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("TOP", "ctrl+home", "went to the top"), ("BOTTOM", "ctrl+end", "went to the bottom"),
     ("DOWNLOADS", "ctrl+j", "showed downloads"), ("HISTORY", "ctrl+h", "showed history"),
     ("BOOKMARK", "ctrl+d", "bookmarked the page"), ("START_MENU", "win", "opened Start"),
-    ("TASK_VIEW", "win+tab", "showed Task View"),
+    ("TASK_VIEW", "win+tab", "showed Task View"), ("SNAP_LEFT", "win+left", "put the window on the left half"),
+    ("SNAP_RIGHT", "win+right", "put the window on the right half"), ("CLIPBOARD", "win+v", "opened what you copied"),
+    ("EMOJI", "win+period", "opened the emoji panel"),
 ];
 /// (name, title, ms-settings page)
 pub const SETTINGS: &[(&str, &str, &str)] = &[
@@ -58,7 +62,11 @@ const COUNTED: &[&str] = &[
 ];
 /// Commands whose first piece names a control, which may be on the screen.
 pub const AIMED: &[&str] =
-    &["CLICK", "DOUBLE", "RIGHT", "SHOW", "FILL", "CLICK_UNTIL", "CLICK_WHILE", "READ", "CHECK"];
+    &["CLICK", "DOUBLE", "RIGHT", "SHOW", "FILL", "CLICK_UNTIL", "CLICK_WHILE", "READ", "CHECK", "PICK", "TURN_ON", "TURN_OFF", "DRAG"];
+/// Those that need something that is on or off.
+pub const SWITCHED: &[&str] = &["TURN_ON", "TURN_OFF"];
+/// Those that need something to type or choose in.
+pub const FILLED: &[&str] = &["FILL", "PICK"];
 /// Commands about every control that fits a name.
 pub const GROUPED: &[&str] = &["CLICK_ALL", "HOW_MANY"];
 
@@ -99,6 +107,10 @@ pub fn vocab() -> &'static Vocab {
 impl Vocab {
     pub fn id(&self, word: &str) -> usize {
         *self.ids.get(word).unwrap_or_else(|| panic!("no command called {word}"))
+    }
+
+    pub fn fewest(&self, id: usize) -> usize {
+        self.fewest[id]
     }
 
     pub fn is_intent(&self, id: usize) -> bool {

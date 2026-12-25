@@ -26,7 +26,7 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: pip install -e ".[dev]"
-      - name: Esger-2.1, in Rust
+      - name: Esger-2.5, in Rust
         working-directory: esger2
         run: cargo test --release && cargo build --release && cargo run --release -- eval && cargo run --release -- bench
       - name: Tests on a real Windows desktop
@@ -44,6 +44,10 @@ jobs:
         if: always()
         shell: bash
         run: test ! -f artifacts/shortcut.png || python tools/ci_report.py --picture artifacts/shortcut.png
+      - name: Picture of the reading test
+        if: always()
+        shell: bash
+        run: test ! -f artifacts/reading.png || python tools/ci_report.py --picture artifacts/reading.png
       - name: Picture of the settings
         if: always()
         shell: bash
@@ -70,8 +74,8 @@ jobs:
       - name: Use the built app
         shell: bash
         env:
-          ESGER_EXE: dist\Esger\Esger.exe
-        run: du -sh dist/Esger; python -m pytest -v -rA -s tests/test_windows_app.py 2>&1 | tee pytest.log; exit ${PIPESTATUS[0]}
+          ESGER_EXE: dist\Esger.exe
+        run: du -sh dist/Esger.exe; python -m pytest -v -rA -s tests/test_windows_app.py 2>&1 | tee pytest.log; exit ${PIPESTATUS[0]}
       - name: Report
         if: always()
         shell: bash
@@ -79,7 +83,36 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: Esger-for-Windows
-          path: dist/Esger/
+          path: dist/Esger.exe
+
+  # Puts the single-file Esger.exe on the v2.5 release, for a direct download link.
+  # Only when the commit message asks for it ([publish exe]).
+  publish-exe:
+    if: contains(github.event.head_commit.message, '[publish exe]')
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]" pyinstaller
+      - run: python tools/build.py
+      - name: Put Esger.exe on the v2.5 release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="Single-file Esger.exe for Windows 10/11 (64-bit). Double-click to run; no install or unzip needed. Includes microphone dictation via Windows (Win+H) for the built-in model and the panel's close (x) button."
+          if gh release view v2.5 > /dev/null 2>&1; then
+            gh release upload v2.5 dist/Esger.exe --clobber
+          else
+            gh release create v2.5 dist/Esger.exe --target "$GITHUB_SHA" --title "Esger 2.5" --notes "$notes"
+          fi
 
   # A small open model does real tasks. Slow on a processor, so only when the commit message asks for it.
   real-model:

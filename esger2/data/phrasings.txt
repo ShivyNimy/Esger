@@ -273,7 +273,7 @@ search {thing} photos
 i want to see pictures of {thing}
 {thing} ki photo dikhao
 {thing} ki pictures dikhao
-[TYPE text] 5
+[TYPE text] 10
 type {text}
 write {text}
 type in {text}
@@ -302,7 +302,7 @@ type something
 write something
 i want to type
 kuch likho
-[OPEN app ; TYPE text] 2
+[OPEN app ; TYPE text] 4
 type {text} in {app}
 write {text} in {app}
 write {text} on {app}
@@ -322,7 +322,7 @@ open {app} and write {text} then close it
 open {app}, write {text}, and close it
 open {app}, type {text}, close the window
 write {text} in {app} then close it
-[NOTE text] 1.5
+[NOTE text] 2.5
 write a note saying {text}
 write a note: {text}
 take a note {text}
@@ -350,6 +350,12 @@ type {value} into the {field} field
 type {value} in the {field} box
 fill {field} with {value}
 fill the {field} with {value}
+change the {field} to {value}
+change {field} to {value}
+change the {field} box to {value}
+update the {field} to {value}
+replace the {field} with {value}
+make the {field} {value}
 fill in the {field} field with {value}
 fill the {field} box with {value}
 fill in {field} with {value}
@@ -465,6 +471,14 @@ open the {control} menu
 click the {control} icon
 check the {control} box
 tick {control}
+tick the {control}
+untick {control}
+untick the {control} box
+uncheck {control}
+select the {control} option
+choose the {control} option
+go with {control}
+open the {control} item
 click that {control} button
 the {control} button
 {control} button
@@ -474,6 +488,115 @@ press {control}
 {control} button dabao
 {control} dabao
 {control} select karo
+[CLICK dialog] 1
+click {dialog}
+click {dialog}
+click on {dialog}
+press {dialog}
+hit {dialog}
+tap {dialog}
+choose {dialog}
+select {dialog}
+click the {dialog} button
+press the {dialog} button
+just click {dialog}
+{dialog} dabao
+{dialog} pe click karo
+[CLICK control ; CLICK then] 1.8
+go to {control}, {then}
+go to {control}, then {then}
+click {control}, {then}
+click {control} > {then}
+{control} > {then}
+open {control}, then {then}
+choose {control}, then {then}
+select {control}, {then}
+click {control}, and then {then}
+press {control}, then {then}
+{control} then {then}
+click {control} then {then}
+click {control} and then {then}
+click {control}, then {then}
+click {control} and {then}
+click on {control} then {then}
+click on {control} and then {then}
+click on {control}, {then}
+press {control} then {then}
+press {control} and then {then}
+open the {control} menu then {then}
+open {control} menu and click {then}
+go to {control} and then {then}
+select {control} then {then}
+first {control} then {then}
+first click {control} and then {then}
+pehle {control} phir {then} dabao
+[CLICK control ; CLICK then ; CLICK last] 1.8
+click {control}, then {then}, then {last}
+click {control}, then {then} and then {last}
+go to {control}, {then}, {last}
+go to {control}, then {then}, then {last}
+go to {control} then {then} then {last}
+open {control}, then {then}, then {last}
+open {control}, {then}, {last}
+choose {control}, {then}, {last}
+select {control}, then {then}, then {last}
+select {control}, {then}, {last}
+click {control} > {then} > {last}
+{control} > {then} > {last}
+press {control}, then {then}, then {last}
+first {control}, then {then}, then {last}
+click {control}, after that {then}, after that {last}
+tap {control}, then {then}, and {last}
+click {control}, {then}, {last}
+click {control}, {then} and {last}
+click {control}, {then} and then {last}
+click {control}, then {then}, then {last}
+click {control} then {then} then {last}
+click on {control}, then {then} and then {last}
+press {control}, {then} and {last}
+[FILL field value ; FILL field2 value2] 1.2
+put {value} in the {field} box and {value2} in the {field2} box
+put {value} in {field} and {value2} in {field2}
+type {value} in the {field} field and {value2} in the {field2} field
+enter {value} in {field} and {value2} in {field2}
+enter {value} as the {field} and {value2} as the {field2}
+fill {field} with {value} and {field2} with {value2}
+fill the {field} with {value} and the {field2} with {value2}
+fill {field} with {value}, {field2} with {value2}
+fill in {field} as {value} and {field2} as {value2}
+set {field} to {value} and {field2} to {value2}
+set the {field} to {value}, the {field2} to {value2}
+{field} me {value} aur {field2} me {value2} likho
+[PICK field option] 2
+choose {option} from the {field} dropdown
+choose {option} from the {field} list
+choose {option} from the {field} menu
+choose {option} in the {field} dropdown
+choose {option} in the {field} list
+pick {option} from the {field} dropdown
+pick {option} from the {field} list
+pick {option} from the {field} menu
+pick {option} in the {field} dropdown
+select {option} from the {field} dropdown
+select {option} from the {field} menu
+select {option} in the {field} dropdown
+select {option} in the {field} list
+select {option} from {field} dropdown
+set the {field} dropdown to {option}
+set {field} dropdown to {option}
+set the {field} list to {option}
+change the {field} dropdown to {option}
+change the {field} menu to {option}
+in the {field} dropdown choose {option}
+in the {field} dropdown select {option}
+in the {field} list pick {option}
+from the {field} dropdown pick {option}
+from the {field} menu choose {option}
+open the {field} dropdown and choose {option}
+open the {field} dropdown and pick {option}
+open the {field} list and select {option}
+{field} dropdown me {option} select karo
+{field} list se {option} chuno
 [CLICK] 0.5
 click
 click it
@@ -594,6 +717,11 @@ go up {count}
 page up {count}
 [SCROLL_TO section] 1.2
 scroll down to {section}
+scroll down until you see {section}
+scroll down until you find {section}
+keep scrolling until you see {section}
+keep scrolling till {section} appears
+keep going down until you see {section}
 scroll to {section}
 scroll down until {section}
 scroll until you see {section}
@@ -638,6 +766,9 @@ find the word {query} on this page
 search {query} in this document
 is page pe {query} dhundo
 [COPY] 1
+copy this
+copy that
+copy it
 copy
 copy this
 copy that
@@ -649,6 +780,9 @@ copy what i selected
 copy karo
 isko copy karo
 [PASTE] 1
+paste it
+paste that
+paste it here
 paste
 paste it
 paste here
@@ -660,6 +794,8 @@ paste what i copied
 paste karo
 yaha paste karo
 [CUT] 1
+cut this
+cut that
 cut
 cut this
 cut it
@@ -1097,8 +1233,6 @@ aaj kaunsa din hai
 open wifi settings
 wifi settings
 connect to wifi
-turn on wifi
-turn off wifi
 open the wifi page
 show wifi networks
 wi-fi settings
@@ -1108,8 +1242,6 @@ wifi chalu karo
 wifi band karo
 [SET_BLUETOOTH] 1
 bluetooth settings
-turn on bluetooth
-turn off bluetooth
 open bluetooth
 connect bluetooth
 pair my headphones
@@ -1143,7 +1275,6 @@ battery settings
 show battery status
 how much battery is left
 battery saver
-turn on battery saver
 open battery settings
 check the battery
 [SET_UPDATE] 1
@@ -1167,7 +1298,6 @@ change my background
 personalization settings
 change the theme
 dark mode
-turn on dark mode
 change desktop background
 wallpaper badlo
 [SET_NETWORK] 1
@@ -1178,7 +1308,6 @@ open internet settings
 ethernet settings
 [SET_NOTIFICATIONS] 1
 notification settings
-turn off notifications
 manage notifications
 open notification settings
 do not disturb settings
@@ -1269,6 +1398,22 @@ what commands do you know
 kya kar sakte ho
 what all can you do
 [STOP] 0.8
+never mind, stop
+no, stop
+stop, never mind
+ok stop
+cancel it
+scrap that
+leave that
+drop it
+don't bother
+forget about it
+stop, cancel that
+stop doing that
+wait, stop
+no wait, cancel
+never mind that
+let it go
 stop
 cancel
 never mind
@@ -1715,6 +1860,24 @@ again {count}
 {count} karo
 [UNSUPPORTED] 14
 write an email to {name} about {topic}
+write me a {topic} letter
+write me an application for {topic}
+write me some code for {topic}
+write a speech for the {topic}
+make me a plan for {topic}
+make a list of the best {things}
+figure out which {topic} is better
+figure out why my {topic} is not working
+find the cheapest {things} and buy one
+pick the best {topic} for me
+decide which {topic} i should buy
+tell me which {topic} is better
+compare the {things} for me
+sort out my {topic}
+do my {topic} for me
+finish this {topic} for me
+fill this form for me
+play the game for me
 write an email to my {role} asking for {leave}
 send an email to {name}
 send {name} a message saying {sentence}
@@ -1786,7 +1949,6 @@ record my screen
 remind me to {task}
 remind me at {number} to {task}
 set an alarm for {number} am
-set a timer for {number} minutes
 add an event to my calendar
 schedule a meeting with {name}
 tell me a joke
@@ -1814,3 +1976,351 @@ email likh do {name} ko
 iska matlab samjhao
 {name} ko call karo
 computer band karo
+[TURN_ON control] 2.6
+{control} chalu karo
+{control} chalu karo
+{control} shuru karo
+{control} on kardo
+{control} chala do
+{control} on kar
+turn on {control}
+turn on {control}
+turn on {control}
+turn on {control}
+turn {control} on
+turn {control} on
+turn {control} on
+turn on the {control}
+turn the {control} on
+switch on {control}
+switch {control} on
+switch the {control} on
+enable {control}
+enable {control}
+enable the {control}
+turn on the {control} option
+turn on the {control} switch
+turn on my {control}
+put {control} on
+set {control} to on
+make sure {control} is on
+i want {control} on
+flip {control} on
+get {control} running
+activate {control}
+activate the {control}
+{control} on
+{control} on please
+can we have {control} on
+toggle {control} on
+put my laptop in {control}
+put the pc in {control}
+put this computer into {control}
+switch to {control}
+go into {control}
+i need {control} on
+use {control}
+{control} on karo
+{control} chalu karo
+{control} chalu kar do
+{control} on kar do
+{control} lagao
+start {control}
+[TURN_OFF control] 2.6
+{control} band karo
+{control} band karo
+{control} band kar do
+{control} bandh karo
+{control} off kardo
+{control} off karo
+{control} band kardo
+turn off {control}
+turn off {control}
+turn off {control}
+turn off {control}
+turn {control} off
+turn {control} off
+turn {control} off
+turn off the {control}
+turn the {control} off
+switch off {control}
+switch {control} off
+switch the {control} off
+disable {control}
+disable {control}
+disable the {control}
+turn off the {control} option
+turn off the {control} switch
+turn off my {control}
+put {control} off
+set {control} to off
+make sure {control} is off
+i want {control} off
+flip {control} off
+get {control} to stop
+deactivate {control}
+deactivate the {control}
+{control} off
+{control} off please
+can we have {control} off
+toggle {control} off
+i don't want {control}, turn it off
+i don't want {control}, turn them off
+i don't need {control}, turn it off
+get out of {control}
+leave {control}
+take my pc out of {control}
+exit {control}
+stop {control}
+no more {control}
+{control} off karo
+{control} band karo
+{control} band kar do
+{control} off kar do
+{control} hatao
+kill the {control}
+[VOLUME_TO level] 1.3
+set the volume to {level} percent
+volume {level} percent
+turn it to {level} percent
+make the volume {level}%
+set the volume to {level}
+set volume to {level}
+volume to {level}
+volume {level}
+volume at {level}
+put the volume at {level}
+put the volume on {level}
+make the volume {level}
+make it {level} loud
+change the volume to {level}
+turn the volume to {level}
+turn the volume up to {level}
+turn the volume down to {level}
+bring the volume to {level}
+bring the volume down to {level}
+lower the volume to {level}
+raise the volume to {level}
+i want the volume at {level}
+sound at {level}
+set the sound to {level}
+keep the volume at {level}
+volume {level} karo
+volume {level} pe karo
+awaaz {level} kar do
+[SEARCH_ON shop query] 3
+search {shop} for {query}
+search {shop} for {query}
+search {shop} for {query}
+search for {query} on {shop}
+search for {query} on {shop}
+search for {query} on {shop}
+search {query} on {shop}
+find {query} on {shop}
+find me {query} on {shop}
+look up {query} on {shop}
+look for {query} on {shop}
+look {query} up on {shop}
+look on {shop} for {query}
+on {shop} search for {query}
+on {shop} search {query}
+on {shop} look for {query}
+on {shop} find {query}
+open {shop} and search for {query}
+open {shop} and search {query}
+open {shop} and look for {query}
+go to {shop} and search for {query}
+go to {shop} and look up {query}
+go to {shop} and find {query}
+check {shop} for {query}
+show me {query} on {shop}
+{shop} search for {query}
+{shop} pe {query} search karo
+{shop} par {query} dhundo
+{shop} pe {query} dikhao
+{shop} me {query} search karo
+{query} on {shop}
+[TIMER time] 1.2
+remind me in {time}
+tell me in {time}
+ping me in {time}
+let me know in {time}
+tell me when {time} is up
+wake me in {time}
+alert me after {time}
+{time} baad batana
+set a timer for {time}
+set a timer for {time}
+set a {time} timer
+start a timer for {time}
+start a {time} timer
+timer for {time}
+{time} timer
+put a timer on for {time}
+put on a {time} timer
+set the timer to {time}
+give me a {time} timer
+run a timer for {time}
+time {time} for me
+count down {time}
+countdown {time}
+start a countdown of {time}
+i need a {time} timer
+timer lagao {time} ka
+{time} ka timer lagao
+{time} ka timer set karo
+begin a {time} timer
+[EMAIL address text] 1.8
+email {address} saying {text}
+email {address} that {text}
+email {address}: {text}
+email {address} and say {text}
+mail {address} saying {text}
+mail {address} that {text}
+mail {address} and say {text}
+send an email to {address} saying {text}
+send an email to {address} that says {text}
+send a mail to {address} saying {text}
+write an email to {address} saying {text}
+write to {address} saying {text}
+write to {address} that {text}
+write a mail to {address} that says {text}
+compose an email to {address} saying {text}
+draft an email to {address} saying {text}
+tell {address} by email that {text}
+send {address} an email saying {text}
+{address} ko mail karo ki {text}
+{address} ko email likho {text}
+[EMAIL address] 0.7
+email {address}
+mail {address}
+write an email to {address}
+send an email to {address}
+send a mail to {address}
+compose an email to {address}
+draft an email to {address}
+new email to {address}
+start an email to {address}
+write to {address}
+write a mail to {address}
+i want to email {address}
+{address} ko mail likho
+[SNAP_LEFT] 1
+snap this window to the left
+snap the window left
+snap left
+snap it to the left
+snap it left
+put this window on the left
+put the window on the left side
+put this on the left side of the screen
+put it on the left half
+move this window to the left
+move the window to the left half
+move this window to the left side
+move it to the left side
+move it to the left
+dock this window left
+dock it on the left
+make this window take the left half
+half screen left
+split the screen, this one on the left
+tile this window to the left
+send this window to the left side
+window ko left me karo
+[SNAP_RIGHT] 1
+snap this window to the right
+snap the window right
+snap right
+snap it to the right
+snap it right
+put this window on the right
+put the window on the right side
+put this on the right side of the screen
+put it on the right half
+move this window to the right
+move the window to the right half
+move this window to the right side
+move it to the right side
+move it to the right
+dock this window right
+dock it on the right
+make this window take the right half
+half screen right
+split the screen, this one on the right
+tile this window to the right
+send this window to the right side
+window ko right me karo
+[CLIPBOARD] 0.7
+open the clipboard history
+show clipboard history
+show me the clipboard
+open clipboard
+clipboard history
+what did i copy
+show what i copied
+show me what i copied earlier
+open my clipboard
+show the things i copied
+see my clipboard history
+paste something i copied earlier
+clipboard dikhao
+[EMOJI] 0.7
+open the emoji panel
+show emojis
+open emojis
+emoji panel
+emoji keyboard
+open the emoji keyboard
+show me the emojis
+insert an emoji
+add an emoji
+i want to add an emoji
+i need an emoji
+bring up the emojis
+emoji list
+emoji dikhao
+open the emoji menu
+[DRAG control dest] 1.8
+drag {control} to {dest}
+drag {control} to the {dest}
+drag {control} into {dest}
+drag {control} into the {dest}
+drag {control} onto {dest}
+drag {control} onto the {dest}
+drag {control} to the {dest} folder
+drag {control} into the {dest} folder
+drag the {control} to the {dest}
+drag the {control} onto the {dest}
+drag the {control} into {dest}
+drag {control} over to {dest}
+drag and drop {control} into {dest}
+drag and drop {control} onto {dest}
+drag and drop {control} in the {dest} folder
+drop {control} into the {dest} folder
+drop {control} on {dest}
+drop {control} onto {dest}
+move {control} to {dest} by dragging it
+move {control} into {dest} by dragging
+pull {control} over to {dest}
+{control} ko {dest} me drag karo
+[CLOSE_TAB ; NEXT_TAB] 0.35
+close this tab and go to the next one
+close the tab and switch to the next one
+close this tab then move to the next
+close this and go to the next tab
+shut this tab and move to the next one
+[CLOSE_TAB ; PREV_TAB] 0.35
+close this tab and go to the previous one
+close the tab and go back to the last one
+close this tab then switch to the previous one
+close this and go to the previous tab
+shut this tab and return to the previous one
+[SELECT_ALL ; COPY] 0.4
+select everything and copy it
+select all and copy
+select it all and copy it
+copy everything
+copy all of it
+copy the whole thing
+sab copy karo

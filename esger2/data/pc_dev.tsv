@@ -1,0 +1,23 @@
+# Requests for what 2.3 adds, which may be tuned on: request, commands, context.
+turn off bluetooth	TURN_OFF|bluetooth
+turn the hotspot on	TURN_ON|hotspot
+night light on karo	TURN_ON|night light
+disable transparency effects	TURN_OFF|transparency effects
+volume to 40	VOLUME_TO|40
+set the volume to 75%	VOLUME_TO|75%
+search ebay for old coins	SEARCH_ON|ebay|old coins
+look for a second hand fridge on olx	SEARCH_ON|olx|a second hand fridge
+search youtube for chess openings	YOUTUBE|chess openings
+search for monsoon dates	GOOGLE|monsoon dates
+start a timer for 3 minutes	TIMER|3 minutes
+email anil@example.com saying the car is ready	EMAIL|anil@example.com|the car is ready
+snap this to the right	SNAP_RIGHT
+drag notes.txt into the backup folder	DRAG|notes.txt|backup
+write the bus was late, so I took a cab	TYPE|the bus was late, so I took a cab
+type I left my wallet in the red car	TYPE|I left my wallet in the red car
+click format, then font, then size	CLICK|format ; CLICK|font ; CLICK|size
+click view and then full screen	CLICK|view ; CLICK|full screen
+never mind	STOP
+close this tab and go to the next one	CLOSE_TAB ; NEXT_TAB
+open word and write please check the drains, they smell	OPEN|word ; TYPE|please check the drains, they smell
+write hi Neha, the order came but the lid was broken	TYPE|hi Neha, the order came but the lid was broken

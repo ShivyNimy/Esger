@@ -21,7 +21,6 @@ if sys.platform != "win32":
 
 from esger.desktop import open_desktop
 from esger.desktop import win32 as w
-from esger.desktop.base import Cancel
 from tests.model_server import ModelServer
 
 COMMAND = [os.environ["ESGER_EXE"]] if os.environ.get("ESGER_EXE") else [sys.executable, "-m", "esger"]
@@ -89,6 +88,43 @@ def click(x, y):
 # --------------------------------------------------------------------------------------------
 
 
+def _children(pid):
+    """Pids whose parent is `pid`. A one-file app's real process is its bootloader's child,
+    so its windows belong to the child, not to the pid we started."""
+    kernel32 = w.kernel32
+    kernel32.CreateToolhelp32Snapshot.restype = C.c_void_p
+    kernel32.CreateToolhelp32Snapshot.argtypes = [w.W.DWORD, w.W.DWORD]
+
+    class ENTRY(C.Structure):
+        _fields_ = [  # fmt: skip
+            ("dwSize", w.W.DWORD),
+            ("cntUsage", w.W.DWORD),
+            ("th32ProcessID", w.W.DWORD),
+            ("th32DefaultHeapID", C.c_size_t),
+            ("th32ModuleID", w.W.DWORD),
+            ("cntThreads", w.W.DWORD),
+            ("th32ParentProcessID", w.W.DWORD),
+            ("pcPriClassBase", C.c_long),
+            ("dwFlags", w.W.DWORD),
+            ("szExeFile", C.c_wchar * 260),
+        ]
+
+    snap = kernel32.CreateToolhelp32Snapshot(0x2, 0)  # TH32CS_SNAPPROCESS
+    if not snap or snap == C.c_void_p(-1).value:
+        return []
+    found, entry = [], ENTRY()
+    entry.dwSize = C.sizeof(entry)
+    try:
+        ok = kernel32.Process32FirstW(snap, C.byref(entry))
+        while ok:
+            if entry.th32ParentProcessID == pid:
+                found.append(entry.th32ProcessID)
+            ok = kernel32.Process32NextW(snap, C.byref(entry))
+    finally:
+        kernel32.CloseHandle(snap)
+    return found
+
+
 @pytest.fixture(scope="module")
 def desk():
     desktop = open_desktop(pointer="instant")
@@ -103,18 +139,29 @@ class Running:
         self.home.mkdir(exist_ok=True)
         if settings is not None:
             (self.home / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
-        self.env = {**os.environ, "APPDATA": str(home), **env}
+        self.env = {
+            **os.environ,
+            "APPDATA": str(home),
+            "ESGER_KEEP_PROVIDER": "1",
+            **env,
+        }  # keep the scripted local model below
         self.env.pop("QT_QPA_PLATFORM", None)  # other tests draw offscreen; this one is about real windows
         self.output = open(home / "output.txt", "w+", encoding="utf-8", errors="replace")
         self.process = subprocess.Popen(COMMAND, env=self.env, stdout=self.output, stderr=subprocess.STDOUT)
 
     def windows(self):
         found = []
+        pids, frontier = {self.process.pid}, [self.process.pid]
+        while frontier:  # the app and (for a one-file build) its child process
+            for child in _children(frontier.pop()):
+                if child not in pids:
+                    pids.add(child)
+                    frontier.append(child)
 
         def visit(hwnd, _):
             pid = w.W.DWORD()
             w.GetWindowThreadProcessId(hwnd, C.byref(pid))
-            if pid.value == self.process.pid and w.IsWindowVisible(hwnd):
+            if pid.value in pids and w.IsWindowVisible(hwnd):
                 r = w.W.RECT()
                 w.GetWindowRect(hwnd, C.byref(r))
                 if r.right - r.left > 100:
@@ -188,8 +235,14 @@ def esger(desk, tmp_path):
 
     yield start
     for app in running:
-        app.process.kill()
-        app.process.wait()
+        subprocess.run(
+            ["taskkill", "/f", "/t", "/pid", str(app.process.pid)], capture_output=True
+        )  # /t: the whole tree, or a one-file app's child process outlives the test
+        try:
+            app.process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            app.process.kill()
+            app.process.wait()
         app.output.close()
     for server in servers:
         server.server.shutdown()
@@ -277,53 +330,14 @@ def test_escape_twice_stops_it(esger, desk):
     assert app.log() == ""
 
 
-def test_first_run_setup(esger, desk, tmp_path):
-    """No settings yet: choose a model, try it out, save, and ask for something."""
-    app = esger("482", "done Hello!", settings=None, ESGER_IN_SCREENSHOTS="1", GEMINI_API_KEY="")
-    hwnd = until(lambda: app.settings, 30)
-    assert hwnd, app.state()
-    cancel = Cancel()
-    desk.focus(hwnd)
-
-    def control(name, role=None):
-        return next((e for e in app.controls(hwnd) if name in e.name and role in (None, e.role)), None)
-
-    provider = until(lambda: control("Who does the thinking"))
-    desk.grab(1600).image.save(ART / "settings.png")
-    desk.click(*provider.rect.center, "left", 1, cancel)
-    time.sleep(0.4)
-    write("On this PC")
+def test_first_run_needs_no_setup(esger, desk):
+    """No settings file yet: Esger-2.5 is built in, so the panel simply appears and answers."""
+    app = esger(settings=None)
+    assert until(lambda: app.panel, 30), app.state()
+    app.summon()
+    write("volume up")
     press(ENTER)
-    address = until(lambda: control("Server address"), 3)
-    assert address, [e.name for e in app.controls(hwnd)]
-    desk.click(*address.rect.center, "left", 1, cancel)
-    write(app.server.url + "/v1")
-    set_pos = C.WinDLL("user32").SetWindowPos
-    set_pos.argtypes = [C.c_void_p, C.c_void_p, C.c_int, C.c_int, C.c_int, C.c_int, C.c_uint]
-    set_pos(hwnd, None, 0, 0, 1024, 720, 0x0004)  # SWP_NOZORDER: show the whole window, clear of the taskbar
-    time.sleep(0.4)
-    left, top, right, bottom = app.rect(hwnd)
-    wheel((left + right) // 2, (top + bottom) // 2, 6)  # the button is below the fold of the scroll area
-    try_out = until(lambda: control("Try it out"), 5)
-    assert try_out, [e.name for e in app.controls(hwnd)]
-    desk.grab(1600).image.save(ART / "settings.png")
-    desk.click(*try_out.rect.center, "left", 1, cancel)
-
-    # The server always says 482, so this only passes in one of 900 runs; what counts is that it asked and reported.
-    def settings_text():
-        return " | ".join(f"{e.name} {e.value}" for e in app.controls(hwnd))
-
-    found = until(lambda: control("can't read pictures") or control("It works"), 15)
-    desk.grab(1600).image.save(ART / "settings.png")  # with the answer showing, whatever it is
-    assert found, settings_text()[-2500:] + app.state()
-    desk.click(*control("Save").rect.center, "left", 1, cancel)
-    assert until(lambda: app.panel and not app.settings, 15)
-    saved = json.loads((app.home / "settings.json").read_text(encoding="utf-8"))
-    assert saved["provider"] == "local" and saved["url"].startswith("http://127.0.0.1")
-    assert until(lambda: w.GetForegroundWindow() == app.panel, 3)
-    write("hello")
-    press(ENTER)
-    assert until(lambda: "Hello!" in app.text(), 10), app.text()
+    assert until(lambda: "Turned the volume up" in app.text(), 15), app.text()
     assert app.log() == ""
 
 

@@ -62,7 +62,7 @@ def decrypt(stored: str) -> str:
 
 @dataclass
 class Settings:
-    provider: str = "anthropic"
+    provider: str = "esger2"  # the only model the app offers: Esger-2.5, built in
     keys: dict[str, str] = field(default_factory=dict)
     models: dict[str, str] = field(default_factory=dict)
     url: str = ""  # for the "local" provider
@@ -75,6 +75,7 @@ class Settings:
     review_seconds: int = 4
     speak: bool = True
     start_with_windows: bool = False
+    language: str = "auto"  # "auto" replies in the language the user is speaking/typing
 
     @property
     def key(self) -> str:
@@ -111,4 +112,15 @@ class Settings:
             if isinstance(value, type(default)) or (isinstance(default, float) and isinstance(value, int)):
                 setattr(settings, f.name, value)
         settings.keys = {name: decrypt(key) for name, key in settings.keys.items() if isinstance(key, str)}
+        if not os.environ.get("ESGER_KEEP_PROVIDER"):
+            # Esger-2.5 is the only model now. A settings file from an older build may still name
+            # Claude/Gemini/OpenAI/a local server (perhaps with no key); migrating here means the
+            # app starts working instead of asking for a key for a model it no longer offers.
+            settings.provider = "esger2"
+        try:
+            from .i18n import language_code
+
+            settings.language = language_code(settings.language, "auto")
+        except Exception:
+            settings.language = "auto"
         return settings

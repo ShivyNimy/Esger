@@ -1,9 +1,9 @@
 [package]
 name = "esger2"
-version = "2.1.0"
+version = "2.5.0"
 edition = "2021"
 rust-version = "1.89" # AVX-512 intrinsics
-description = "Esger-2.1: a small, very fast desktop-control model. Trainer, model and runtime in plain Rust."
+description = "Esger-2.5: a small, very fast desktop-control model. Trainer, model and runtime in plain Rust."
 license = "MIT"
 publish = false
 

@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
+from . import project
 from .desktop.base import Element, Window
 from .script import Action
 
@@ -32,6 +34,7 @@ _MONEY = _any(
     "pay", "pay now", r"pay (?:with|using|₹|\$|€|£).*", "buy", "buy now", "buy it now", r"place (?:your |my )?order", "purchase",
     r"(?:complete|confirm|submit) (?:the |your |my )?(?:payment|purchase|order|booking|transfer|transaction)", "send money",
     r"transfer (?:money|funds|now)", "donate", "place bid", "book now", r"start (?:paid |my )?subscription",
+    r"reserve(?: now)?", r"confirm (?:and|&) (?:pay|book)", r"upgrade (?:now|plan|to (?:pro|premium|plus))", "go premium", "get pro",
     "pagar", "comprar", "payer", "acheter", "bezahlen", "kaufen", "jetzt kaufen", "भुगतान करें", "खरीदें", "अभी खरीदें",
 )  # fmt: skip
 _FOREVER = _any(
@@ -45,7 +48,8 @@ _SEND = _any(
 )  # fmt: skip
 _DELETE = _any(
     "delete", "discard", "remove", "uninstall", "unsubscribe", "leave group", "block", "shut down", "restart", "sign out", "log out",
-    "don't save", "replace", "overwrite", "eliminar", "borrar", "supprimer", "löschen", "हटाएं", "मिटाएं",
+    "don't save", r"cancel (?:my |your |this |the )?(?:order|booking|trip|reservation|subscription|plan|membership|appointment)",
+    r"(?:clear|empty) (?:cart|basket)", "delete all", "end meeting for all", "replace", "overwrite", "eliminar", "borrar", "supprimer", "löschen", "हटाएं", "मिटाएं",
 )  # fmt: skip
 _HARMLESS = _any(
     r"(?:remove|delete|replace) (?:filter|formatting|highlight|filters|row|column|tab|line|word|all)", r"find (?:and|&) replace",
@@ -173,6 +177,50 @@ def check(
             ):
                 return Check(REVIEW, f"Moving {_quote(focused.name)} to the Recycle Bin")
         return None
+
+    if verb == "projectwrite":
+        target = Path(action.text)
+        if target.exists():
+            preview = project.preview_change(target, content=action.body, append=action.direction == "append")
+            question = f"Change {_quote(target.name)}?" + (f" Preview: {preview}" if preview else "")
+            return Check(REVIEW, question)
+        return None
+
+    if verb == "projectreplace":
+        target = Path(action.text)
+        preview = project.preview_change(target, old=action.direction, new=action.body)
+        question = f"Change {_quote(target.name)}?" + (f" Preview: {preview}" if preview else "")
+        return Check(REVIEW, question)
+
+    if verb == "projectedit":
+        target = Path(action.text)
+        mode = action.direction or "replace"
+        if mode == "import":
+            question = f"Add import {_quote(action.body)} to {_quote(target.name)}?"
+        elif mode == "delete":
+            question = f"Delete line {action.count} in {_quote(target.name)}?"
+        elif mode == "insert":
+            question = f"Insert a new line in {_quote(target.name)}?"
+        else:
+            question = f"Replace line {action.count} in {_quote(target.name)}?"
+        preview = project.preview_lines(target, mode, action.count, action.body)
+        if preview:
+            question += f" Preview: {preview}"
+        return Check(REVIEW, question)
+
+    if verb == "projectrename":
+        try:
+            files, places = project.rename_preview(Path(action.text), action.direction, action.body)
+        except project.ProjectError:
+            files, places = 0, 0
+        scope = f" ({places} places in {files} files)" if places else ""
+        return Check(REVIEW, f"Rename {_quote(action.direction)} to {_quote(action.body)} everywhere{scope}?")
+
+    if verb == "projectrestore":
+        return Check(REVIEW, f"Restore {_quote(Path(action.text).name)} from its Esger backup?")
+
+    if verb == "projectrun":
+        return Check(REVIEW, f"Run this command? {_quote(action.direction or 'tests')}")
 
     if verb == "open":
         what = action.text.strip().strip('"')

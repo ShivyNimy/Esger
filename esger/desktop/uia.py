@@ -7,6 +7,7 @@ the model name a button that hasn't appeared yet.
 from __future__ import annotations
 
 import queue
+import re
 import threading
 from collections.abc import Callable
 from concurrent.futures import Future
@@ -85,6 +86,25 @@ class Worker:
 def _clean(text: Any, limit: int = 80) -> str:
     text = " ".join(str(text or "").split())
     return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+_PRIVATE_USE = re.compile("[\ue000-\uf8ff]")
+
+
+def _words(text: Any) -> str:
+    """A name with icon-font glyphs (private-use letters that draw a picture) taken out."""
+    return _clean(_PRIVATE_USE.sub(" ", str(text or "")))
+
+
+def _automation_words(value: Any) -> str:
+    """An AutomationId like "settingsButton" or "nav_search_icon" as plain words."""
+    words = []
+    for chunk in re.split(r"[^0-9A-Za-z]+", str(value or "")):
+        words += re.findall(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]{2,}|[A-Z][a-z0-9]*|[a-z0-9]+", chunk)
+    words = [w.lower() for w in words]
+    while words and words[-1] in {"button", "btn", "icon", "cmd", "command", "control"}:
+        words.pop()
+    return " ".join(words)
 
 
 class Reader:
@@ -175,11 +195,17 @@ class Reader:
         if role is None or shown.width < 3 or shown.height < 3:
             return None
         interactive = role in _ALWAYS or (role in _IF_FOCUSABLE and bool(get(P_FOCUSABLE) or get(P_CAN_INVOKE)))
-        name = _clean(get(P_NAME))
+        name = _words(get(P_NAME))
         if not interactive and (role != "text" or not name):
             return None
-        if interactive and not name:
-            name = _clean(get(P_HELP)) or _clean(get(P_AUTOMATION_ID), 40)
+        if interactive:
+            # A button showing only a picture often has no name, but says what it is in its
+            # help text or its AutomationId. Use those words so it can be asked for by name.
+            help_text = _clean(get(P_HELP))
+            if not name:
+                name = help_text or _automation_words(get(P_AUTOMATION_ID))
+            elif help_text and help_text.lower() not in name.lower():
+                name = _clean(f"{name} {help_text}")
             if not name and role in _IF_FOCUSABLE | {"cell", "listitem", "treeitem"}:
                 return None
 

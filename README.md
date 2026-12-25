@@ -1,6 +1,6 @@
 # Esger
 
-A desktop agent for Windows. Press the shortcut, type what you want, and watch Esger carry it out while you stay in control. Its built-in models, Esger-1.0 and the faster Esger-2.1, handle simple commands offline. Connect a vision-capable model for screen understanding, more involved tasks, voice input and spoken replies. Every provider uses the same action harness and safety checks; Esger stops when you take over.
+A desktop agent for Windows. Press the shortcut, type or say what you want, and watch Esger carry it out while you stay in control. With voice replies on (the default), Esger speaks up when a job finishes — “Done…” — and says straight away if a step hits a problem, then looks again and tries another way. Its one built-in model, Esger-2.5, handles everyday commands offline with the same safety checks on every action; Esger stops when you take over.
 
 ## Install
 
@@ -13,7 +13,7 @@ pip install -e . pyinstaller
 python tools\build.py
 ```
 
-That produces `dist\Esger\Esger.exe`. Copy the `dist\Esger` folder anywhere and run it.
+That produces a single `dist\Esger.exe`. Copy it anywhere and double-click to run it (it unpacks its support files to a temp folder on each start, so first launch is a little slower).
 
 **Option B — run from source.** Install Python 3.12 (from python.org, tick *“Add python.exe to PATH”*), then:
 
@@ -26,18 +26,11 @@ python -m esger
 
 ## First run
 
-Esger opens its settings window on first run with **Claude Fable 5.2** selected for powerful coding and project-building tasks. Using Claude requires an Anthropic API key and has metered charges. If you want a no-key offline option instead, select the built-in **Esger-1.0**, which handles simple commands but cannot see or understand your screen, answer general questions, or reliably build projects.
+There's nothing to set up. Esger ships with one model only — **Esger-2.5**, built in — so the panel opens ready to use: no key, no internet, nothing to choose. Settings cover only the shortcut, mouse speed, voice and your instructions.
 
-- **Google Gemini** — has a free tier, so you can start without paying. Get a key at [AI Studio](https://aistudio.google.com/apikey). Free limits are small (a few requests a minute, a handful a day on some models), and Esger automatically moves to the next free model when one runs out for the day.
-- **OpenAI** — paid; `gpt-6.1-terra` ($1/$5 per million tokens) is the model behind Skydive, and works here. `gpt-6-luna` is about ten times cheaper. Get a key at [platform.openai.com](https://platform.openai.com/api-keys).
-- **Claude Fable 5.2** — selected by default for demanding coding and long-horizon work. The API ID is `claude-fable-5-2`; base pricing is about $8 per million input tokens and $40 per million output tokens. [Get an API key](https://platform.claude.com/settings/keys). Lower-cost Claude models can be selected by changing the model name in Settings.
-- **On this PC** — any OpenAI-compatible server: Ollama, LM Studio, or llama.cpp. Nothing leaves your machine, but a model that can *see* and follow instructions on a screen needs real hardware — a 27B model (Ollama: `qwen3.8:27b`) wants a 24 GB graphics card; a 4B-class vision model such as Qwen3.5-4B (GGUF, via llama.cpp or LM Studio) runs on ordinary PCs and is noticeably less capable.
+### Esger-2.5
 
-Press **Try it out** to check a provider (the built-in model answers a sum; vision models read a picture Esger generates itself), then **Save**. Your key is stored in `%APPDATA%\Esger\settings.json`, encrypted by Windows (DPAPI) for your account only. You can also set `GEMINI_API_KEY`, `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` in the environment instead. Esger-1.0 and Esger-2.1 need neither a key nor an internet connection.
-
-### Esger-2.1
-
-Esger-2.1 is our own model, written, trained and run in plain Rust with no libraries and no other model behind it. The code is in [`esger2/`](esger2/README.md). It handles the same simple commands as Esger-1.0, answers several times faster, and also reads the list of controls on screen, so “click the second delete”, “press the login button” (when it is labelled *Sign in*) and “put this in the email box” go to the right one. It looks again after every change, so it can also carry on by itself (“keep clicking next until you see finish”, “when it says ready click start”), act on everything at once (“tick every box”), and answer questions about the controls on screen (“is bluetooth on?”, “what does the subject box say?”).
+Esger-2.5 is our own model, written, trained and run in plain Rust with no libraries and no other model behind it. The code is in [`esger2/`](esger2/README.md). It handles simple commands quickly, and also reads the list of controls on screen, so “click the second delete”, “press the login button” (when it is labelled *Sign in*) and “put this in the email box” go to the right one. It also goes by what is there: in a call, “leave the meeting” presses *Leave*. If a button that deletes, pays, sends or cancels is only a guess, it asks first. It looks again after every change, so it can also carry on by itself (“keep clicking next until you see finish”, “when it says ready click start”), act on everything at once (“tick every box”), and answer questions about the controls on screen (“is bluetooth on?”, “what does the subject box say?”). It can also watch the screen live on this PC while it waits — for a named control or readable text (including text in apps that only paint themselves), for a window to appear, or for the screen to settle after a download or page load — then carry on with the next step. For apps that don't tell Windows what is in them, it reads the text off the screen itself, on this PC, and recognizes common button pictures there too — a gear is *Settings*, a trash can *Delete*, a magnifier *Search*. It can also do common coding jobs by itself — write and save a Python, JavaScript, Java, C or HTML program (sorting and searching, factorial, CSV/JSON, a database or API example, a class, a webpage…), build a small multi-file project (app module + entry point, or a webpage with its CSS and JS), run a named script or your tests, and check Python code with a linter. For a real folder it can now inspect the files that are actually there — list them, read a file, search the project, find where a symbol is defined or used, summarize its code, or outline the whole project (every code file with its imports, classes and functions) so you can see its shape before anything is touched — create a file or make an exact text replacement you specify (keeping a `.esger.bak` copy of the old version, showing a short preview and asking before it changes an existing file or runs a check, and restoring the backup if you ask it to undo), edit one numbered line (“replace line 12 with …”, “delete line 12”, “insert … after line 12”, “add import os”), rename a symbol across the whole project (it first shows exactly how many places in how many files will change), run the project's own detected tests or linter, report the result here, and diagnose failures with the project file and line that caused them, or open the folder in VS Code. Its video jobs now also cover joining several named clips, burning subtitles into the picture, fade in/out, contact sheets and frame extraction, alongside trim, convert, resize, compress, mute, rotate, crop and captioning with ffmpeg when installed; “edit my video” opens Clipchamp/CapCut. Inventing a fix for code it has not inspected, and real timeline editing, are still beyond it; it says so plainly instead of guessing.
 
 It needs [Rust](https://rustup.rs) 1.89 or newer to build. `python tools\build.py` includes it when Rust is installed. To run from source, build it once:
 
@@ -45,34 +38,35 @@ It needs [Rust](https://rustup.rs) 1.89 or newer to build. `python tools\build.p
 cargo build --release --manifest-path esger2\Cargo.toml
 ```
 
-Then choose **Esger-2.1** in Settings.
+That's the only model there is — Settings has no model choice to make.
 
 ## Using it
 
-With **Esger-1.0**, keep requests short and direct: “open notepad and write hello”, “search YouTube for lofi”, “turn the volume down”, or “what is 15 times 8”. It does not look at your screen. For questions about what is displayed or more involved work, choose a vision-capable provider in Settings.
+With **Esger-2.5**, keep requests short and direct: “open notepad and write hello”, “search YouTube for lofi”, “turn the volume down”, “pause this video”, or “what is 15 times 8”. It reads the list of controls on screen rather than pictures; for questions about a picture or more involved work, it says so plainly.
 
-- **Ctrl+Shift+Space** (changeable in settings) opens the panel, ready for typing. Type a request, or click the microphone and speak.
+- **Ctrl+Shift+Space** (changeable in settings) opens the panel, ready for typing. Type a request, or click the microphone once and speak: Esger uses Windows dictation (Win+H), sends automatically when the words stop changing, speaks the result, then listens again for the next command. Press Esc, the cross or Stop to end hands-free listening; typing in the box ends it too. If a step fails, Esger says what the problem is right away instead of going quiet. Hands-free everyday commands — “pause this video”, “volume up”, “mute”, “next track”, “open VS Code” — work offline with Esger-2.5, as do its built-in coding, project-inspection and video skills. For coding jobs it says “Done” after the editor save steps finish; for Terminal jobs (running a program, ffmpeg) it says it has started them, and their output stays in Terminal.
+- **Language:** Esger replies in the language you are speaking or typing — English, Hindi (देवनागरी) or Hinglish, Spanish, French, German, Portuguese, Italian, Arabic, Russian, Japanese, Korean, Chinese, Bengali, Tamil or Telugu (Settings → *Reply language*; Auto follows you, and switches when you switch). Common commands are understood in those languages ("pausa el video", "augmente le volume", "आवाज़ बढ़ाओ"), finished and problem messages are written in your language, and the voice Esger speaks with follows too when Windows has a voice for it. Longer free-form answers and code it has to invent are still beyond the built-in model.
 - **Esc twice** within a second, the **Stop** button, or just taking the mouse/keyboard stops it at once. It keeps what you did and can carry on after.
-- The tray icon (bottom-right) holds *Open Esger*, *Start a new conversation*, *Settings* and *Quit*. There is also a “start with Windows” option.
+- The **×** at the panel's top-right closes the panel; Esger stays in the tray (use *Quit* there to exit completely). The tray icon (bottom-right) holds *Open Esger*, *Start a new conversation*, *Settings* and *Quit*. There is also a “start with Windows” option.
 - One task from the terminal, with nothing on screen: `esger open notepad and write hello`
 
 ## Safety
 
 Esger checks every action before running it, without asking the model:
 
-- **Asks first** (needs a typed or spoken yes): purchases, permanently deleting files, running terminal commands, changing security settings, opening programs inside Program Files by path.
+- **Asks first** (needs a typed or spoken yes): purchases, permanently deleting files, running terminal commands, changing an existing project file, replacing text or editing a line in one, renaming a symbol across the project, restoring a project file from its backup, running its tests or linter, changing security settings, opening programs inside Program Files by path.
 - **Goes ahead unless you stop it** (a few seconds to object): sending messages, posting, deleting.
 - **Refuses**: typing into password boxes.
 
-When you choose a vision provider, Esger keeps its own windows out of screenshots, so that provider sees your apps, not Esger. Esger-1.0 and Esger-2.1 do not receive screenshots or send anything off your PC. Errors are logged to `%APPDATA%\Esger\esger.log`; your requests and screens are not.
+Esger-2.5 sends nothing off your PC; it reads the controls, and text from the screen locally when an app doesn't list its controls. Errors are logged to `%APPDATA%\Esger\esger.log`; your requests and screens are not.
 
 ## Honest limits
 
-- The model's quality is the ceiling. Esger's executor is fast (measured on a Windows test machine: hundreds of clicks a minute, thousands of characters a second) and one model reply can drive many steps, but a weak or free model will still make weak plans, and free tiers run out.
-- Esger takes one screenshot per model request rather than continuous video, and acts on speech after you pause. Skydive, with live video and a model tuned for the job, is smoother. With GPT-6.1 Terra connected, Esger is close in shape; it is not identical in speed.
-- Model size matters more than anything. Measured with Qwen3.5-4B on a CPU (no graphics card): about 45 seconds per look at the screen, correct answers to questions and simple drawings, but multi-step file tasks defeated it. On a decent cloud model the same tasks take seconds; on a 24 GB graphics card a 27B local model is far more capable than the 4B.
-- Esger-2.1 is not a replacement for Skydive's model. It turns a request into known commands and can repeat, wait and read what the controls say; it can't look at pictures, answer general questions, plan steps you didn't mention or hold a conversation. Use a cloud model for those.
-- Windows only. It needs ordinary desktop apps that expose their controls (UI Automation); some games and canvas-heavy apps are seen only as pictures.
+- The model's quality is the ceiling. Esger's executor is fast (measured on a Windows test machine: hundreds of clicks a minute, thousands of characters a second) and one model reply can drive many steps, but a small model will still make weak plans on anything beyond its training.
+- Esger does not understand continuous video the way a big multimodal model can. Instead it polls the controls, readable text and screen changes locally while waiting, acts, then looks again. For ordinary Windows commands that is fast, free and private; for judging photos, drawings, unusual icons or what is happening inside a video, it is not identical in understanding.
+- Esger-2.5 is small by design (a few MB of weights): it answers in milliseconds offline, but its understanding is narrow, and anything it has not been taught it refuses rather than invents.
+- Esger-2.5 is not a general live-video model. It turns a request into known commands and can repeat, wait and read what the controls say; it can read text and common button pictures off the screen but doesn't understand photos, drawings or unusual icons, and it can't answer general questions, plan steps you didn't mention or hold a conversation. Bigger jobs than its built-in skills need a bigger model than this one.
+- Windows only. It needs ordinary desktop apps that expose their controls (UI Automation); some games and canvas-heavy apps are seen only as pictures, where Esger-2.5 can click and read text, and fill in boxes only if they have text in or on them.
 
 ## Development
 

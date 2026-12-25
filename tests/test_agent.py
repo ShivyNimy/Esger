@@ -1,12 +1,14 @@
 import asyncio
+import threading
 import time
 
 import pytest
 
 from esger.agent import Agent
 from esger.brains import BrainError
-from esger.desktop.base import DesktopError
-from esger.executor import Executor
+from esger.desktop.base import Cancel, DesktopError, Element, Rect, Snapshot
+from esger.executor import Executor, find, match_score
+from esger.script import Action, Target
 from tests.fakes import FakeBrain, FakeDesktop, FakeFace
 
 
@@ -42,12 +44,23 @@ async def test_acts_while_the_model_is_still_writing():
 
 
 async def test_nothing_runs_after_a_failed_step():
-    agent, desk, _, brain = make('open "notepad"\nclick "Bold"\ntype "should not appear"\n', "done Can't.")
+    agent, desk, face, brain = make('open "notepad"\nclick "Bold"\ntype "should not appear"\n', "done Can't.")
     started = time.monotonic()
     await ask(agent)
     assert desk.text == ""
     assert 'FAILED click "Bold"' in brain.last_text and "skipped" in brain.last_text
     assert time.monotonic() - started < 9
+    # The user is told about the problem straight away, not only in the model's next report.
+    assert any(kind == "error" and text.startswith("There's a problem:") for kind, text in face.lines)
+
+
+async def test_an_ununderstood_line_is_told_to_the_user():
+    agent, _, face, _ = make("click\n", "done Recovered.")
+    assert await ask(agent) == "done"
+    assert (
+        "error",
+        "There's a problem: part of that instruction didn't run. I'm looking at the screen again.",
+    ) in face.lines
 
 
 async def test_similar_names_are_suggested():
@@ -63,11 +76,69 @@ async def test_ambiguous_names_are_not_guessed():
     assert "2 controls are called" in brain.last_text
 
 
+def test_grounding_matches_synonyms_and_tokens_not_spelling():
+    settings = Element(1, "button", "Settings", Rect(0, 0, 10, 10))
+    menu = Element(2, "button", "Menu", Rect(20, 0, 30, 10))
+    save = Element(3, "button", "Save", Rect(40, 0, 50, 10))
+    assert match_score("gear icon", settings) >= 48
+    assert match_score("options menu", menu) >= 55
+    assert match_score("Savee", save) == 0  # misspellings are suggested, never guessed into a click
+    assert find(Snapshot(None, [settings, menu]), Target("name", name="gear")) == [settings]
+
+
+def run_wait(action, desktop=None, reader=None):
+    executor = Executor(desktop or FakeDesktop())
+    executor.reader = reader
+    return executor.perform(executor.prepare(action, Cancel()), Cancel())
+
+
+def test_wait_can_watch_a_window_stable_screen_and_ocr_text():
+    desk = FakeDesktop()
+    desk.page = "notepad"
+    assert run_wait(Action("wait", "x", text="Notepad", direction="window", seconds=2), desk) == ""
+    with pytest.raises(DesktopError, match="after 1 seconds"):
+        run_wait(Action("wait", "x", text="Chrome", direction="window", seconds=1), desk)
+    assert run_wait(Action("wait", "x", direction="stable", seconds=2), desk) == "the screen settled"
+
+    ready = threading.Event()
+    threading.Timer(0.6, ready.set).start()
+
+    class LateReader:
+        def see(self, frame):
+            return ([("Ready", Rect(50, 50, 140, 80))] if ready.is_set() else [], [])
+
+        def read(self, frame):
+            return self.see(frame)[0]
+
+    assert run_wait(Action("wait", "x", text="Ready", seconds=3), desk, LateReader()) == ""
+
+
 async def test_numbers_and_points_hit_the_right_control():
     """The screenshot is smaller than the screen. Unscaled, this point would land on Message instead of Send."""
     agent, desk, _, _ = make('open "mail"\nlook\n', lambda m: f"click {number(m, 'Message')}\nclick 130,392\n", "done")
     await ask(agent)
     assert [e[1] for e in desk.log if e[0] == "click"] == ["Message", "Send"]
+
+
+def test_a_button_picture_read_off_the_screen_becomes_a_button():
+    desk = FakeDesktop()
+    desk.page = "mail"
+    executor = Executor(desk)
+
+    class StubReader:
+        """Pictures read off the screen: one line of words, one button with only a picture on it."""
+
+        def see(self, frame):
+            return [("Hello", Rect(50, 50, 140, 80))], [("Settings", Rect(300, 50, 348, 98))]
+
+        def read(self, frame):
+            return self.see(frame)[0]
+
+    executor.reader = StubReader()
+    by_name = {e.name: e for e in executor._snapshot(read=True).elements}
+    assert by_name["Settings"].role == "button"
+    assert by_name["Settings"].rect == Rect(300, 50, 348, 98)
+    assert by_name["Hello"].role == "custom"
 
 
 @pytest.mark.parametrize("jump", [20, 60, 300])
@@ -384,3 +455,12 @@ async def test_covered_controls_are_not_clicked_through():
     await ask(agent)
     assert ("focus", 1) in desk.log and "covered by another window" in brain.last_text
     assert not [e for e in desk.log if e[0] == "click"]
+
+
+async def test_a_window_that_is_still_opening_gets_a_moment():
+    desk = FakeDesktop()
+    agent, _, _, brain = make('open "mail"\nclick "Message"\n', "done", desktop=desk)
+    desk.covered_by = 77
+    threading.Timer(0.35, lambda: setattr(desk, "covered_by", 0)).start()
+    await ask(agent)
+    assert [e for e in desk.log if e[0] == "click"], brain.last_text
