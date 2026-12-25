@@ -19,7 +19,6 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 from . import safety
 from .agent import Agent, Shape
 from .brains import Brain, BrainError, Message, Part, make_brain
-from .brains.check import check as try_model
 from .brains.openai import transcribe
 from .desktop import DesktopError, open_desktop
 from .desktop.base import Cancel, Rect
@@ -34,11 +33,6 @@ from .ui.settings_window import SettingsWindow
 from .voice import Listener, Speaker
 
 log = logging.getLogger("esger")
-WELCOME = "This model needs a key. Google's has a free tier, and Esger-1.0, the built-in model, needs none."
-FIRST_RUN = (
-    "For powerful coding help, Esger is set to Claude Fable 5.2. Add your Anthropic API key in Settings to use it; "
-    "API usage is paid. You can switch to Esger-1.0 for simple offline commands without a key."
-)
 
 
 class QtFace(QObject):
@@ -229,33 +223,16 @@ class App(QObject):
 
     def open_settings(self, problem: str = "") -> None:
         if not (self.settings_window and self.settings_window.isVisible()):
-            self.settings_window = SettingsWindow(self.settings, self._try_out, problem)
+            self.settings_window = SettingsWindow(self.settings, problem)
             self.settings_window.saved.connect(self._saved)
             self.settings_window.show()
         self.settings_window.raise_()
         self.settings_window.activateWindow()
 
-    def _try_out(self, settings: Settings, report: Callable[[bool, str], None]) -> None:
-        brain = self._brain(settings)
-
-        async def attempt() -> tuple[bool, str]:
-            try:
-                return await try_model(brain)
-            finally:
-                await brain.close()
-
-        def finished(result: Any) -> None:
-            ok, message = result if isinstance(result, tuple) else (False, f"It didn't work: {result}")
-            self.later.emit(lambda: report(ok, message))
-
-        self.engine.call(attempt(), finished)
-
     # -- requests --------------------------------------------------------------------------
 
     def _ready(self) -> bool:
-        if not self.settings.ready:
-            self.open_settings(WELCOME)
-        return self.settings.ready
+        return self.settings.ready  # Esger-2.5 is built in, so this is simply true
 
     def _submit(self, text: str) -> None:
         if self.panel.dictating:  # Enter was pressed by hand; stop Windows listening too
@@ -541,7 +518,6 @@ def run(quiet: bool = False) -> int:
     name = f"esger-{getpass.getuser()}"
     if _show_running(name):
         return 0
-    first_run = not (folder() / "settings.json").exists()
     try:
         app = App(qt)
     except (DesktopError, BrainError) as error:
@@ -552,9 +528,5 @@ def run(quiet: bool = False) -> int:
     server.newConnection.connect(lambda: (server.nextPendingConnection().deleteLater(), app.panel.appear()))
     server.listen(name)
     if not quiet:
-        app.panel.appear()
-        if first_run:
-            app.open_settings(FIRST_RUN)
-        else:
-            app._ready()
+        app.panel.appear()  # Esger-2.5 is built in: no setup, no key, nothing to choose first
     return qt.exec()

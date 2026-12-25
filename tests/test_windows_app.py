@@ -21,7 +21,6 @@ if sys.platform != "win32":
 
 from esger.desktop import open_desktop
 from esger.desktop import win32 as w
-from esger.desktop.base import Cancel
 from tests.model_server import ModelServer
 
 COMMAND = [os.environ["ESGER_EXE"]] if os.environ.get("ESGER_EXE") else [sys.executable, "-m", "esger"]
@@ -326,53 +325,14 @@ def test_escape_twice_stops_it(esger, desk):
     assert app.log() == ""
 
 
-def test_first_run_setup(esger, desk, tmp_path):
-    """No settings yet: choose a model, try it out, save, and ask for something."""
-    app = esger("482", "done Hello!", settings=None, ESGER_IN_SCREENSHOTS="1", GEMINI_API_KEY="")
-    hwnd = until(lambda: app.settings, 30)
-    assert hwnd, app.state()
-    cancel = Cancel()
-    desk.focus(hwnd)
-
-    def control(name, role=None):
-        return next((e for e in app.controls(hwnd) if name in e.name and role in (None, e.role)), None)
-
-    provider = until(lambda: control("Who does the thinking"))
-    desk.grab(1600).image.save(ART / "settings.png")
-    desk.click(*provider.rect.center, "left", 1, cancel)
-    time.sleep(0.4)
-    write("On this PC")
-    press(ENTER)
-    address = until(lambda: control("Server address"), 3)
-    assert address, [e.name for e in app.controls(hwnd)]
-    desk.click(*address.rect.center, "left", 1, cancel)
-    write(app.server.url + "/v1")
-    set_pos = C.WinDLL("user32").SetWindowPos
-    set_pos.argtypes = [C.c_void_p, C.c_void_p, C.c_int, C.c_int, C.c_int, C.c_int, C.c_uint]
-    set_pos(hwnd, None, 0, 0, 1024, 720, 0x0004)  # SWP_NOZORDER: show the whole window, clear of the taskbar
-    time.sleep(0.4)
-    left, top, right, bottom = app.rect(hwnd)
-    wheel((left + right) // 2, (top + bottom) // 2, 6)  # the button is below the fold of the scroll area
-    try_out = until(lambda: control("Try it out"), 5)
-    assert try_out, [e.name for e in app.controls(hwnd)]
-    desk.grab(1600).image.save(ART / "settings.png")
-    desk.click(*try_out.rect.center, "left", 1, cancel)
-
-    # The server always says 482, so this only passes in one of 900 runs; what counts is that it asked and reported.
-    def settings_text():
-        return " | ".join(f"{e.name} {e.value}" for e in app.controls(hwnd))
-
-    found = until(lambda: control("can't read pictures") or control("It works"), 15)
-    desk.grab(1600).image.save(ART / "settings.png")  # with the answer showing, whatever it is
-    assert found, settings_text()[-2500:] + app.state()
-    desk.click(*control("Save").rect.center, "left", 1, cancel)
-    assert until(lambda: app.panel and not app.settings, 15)
-    saved = json.loads((app.home / "settings.json").read_text(encoding="utf-8"))
-    assert saved["provider"] == "local" and saved["url"].startswith("http://127.0.0.1")
-    assert until(lambda: w.GetForegroundWindow() == app.panel, 3)
+def test_first_run_needs_no_setup(esger, desk):
+    """No settings file yet: Esger-2.5 is built in, so the panel simply appears and answers."""
+    app = esger(settings=None)
+    assert until(lambda: app.panel, 30), app.state()
+    app.summon()
     write("hello")
     press(ENTER)
-    assert until(lambda: "Hello!" in app.text(), 10), app.text()
+    assert until(lambda: "Tell me what to do" in app.text(), 15), app.text()
     assert app.log() == ""
 
 

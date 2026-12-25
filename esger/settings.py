@@ -62,7 +62,7 @@ def decrypt(stored: str) -> str:
 
 @dataclass
 class Settings:
-    provider: str = "anthropic"
+    provider: str = "esger2"  # the only model the app offers: Esger-2.5, built in
     keys: dict[str, str] = field(default_factory=dict)
     models: dict[str, str] = field(default_factory=dict)
     url: str = ""  # for the "local" provider

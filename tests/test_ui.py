@@ -249,36 +249,20 @@ def test_drawings_go_away_when_the_screen_underneath_changes(make):
     assert until(lambda: not app.overlay.shapes, 2) and not app.panel.pinned
 
 
-def test_without_a_key_the_settings_open_and_the_request_is_kept(make, tmp_path):
-    app = make(settings=Settings())
-    type_in(app, "open notepad")
-    assert app.settings_window and app.settings_window.isVisible() and app.panel.input.text() == "open notepad"
-    app.settings_window.key.setText(" my-key ")
-    app.settings_window._save()
-    assert app.settings.key == "my-key" and Settings.load(tmp_path / "settings.json").key == "my-key"
-    assert app.agent.brain.key == "my-key" and not app.settings_window.isVisible()
+def test_settings_offer_only_esger_2_5(qt):
+    from esger.brains import PROVIDERS
 
-
-def test_settings_remember_each_providers_key(qt):
-    tried = []
-    window = SettingsWindow(Settings("gemini"), lambda settings, report: (tried.append(settings), report(False, "No.")))
+    assert list(PROVIDERS) == ["esger2"]
+    assert Settings().provider == "esger2" and Settings().ready  # built in: no key, no setup
+    window = SettingsWindow(Settings("gemini", {"gemini": "old-key"}))
     window.show()
-    window._try()
-    assert not tried and "key" in window.result.text()
-    window.key.setText("google-key")
-    window.provider.setCurrentIndex(window.provider.findData("openai"))
-    assert window.key.text() == "" and window.url.isHidden()
-    window.key.setText("openai-key")
-    window.provider.setCurrentIndex(window.provider.findData("gemini"))
-    assert window.key.text() == "google-key"
-    window.provider.setCurrentIndex(window.provider.findData("local"))
-    assert not window.url.isHidden()
-    window._try()
-    assert tried[0].provider == "local" and window.result.text() == "No." and window.test.isEnabled()
+    assert window.model_name.text().startswith("Esger-2.5")
+    assert not hasattr(window, "provider") and not hasattr(window, "key") and not hasattr(window, "url")
+    window.instructions.setPlainText("Reply in Hindi.")
     got = []
     window.saved.connect(got.append)
     window._save()
-    assert got[0].keys == {"gemini": "google-key", "openai": "openai-key", "local": ""}
+    assert got[0].provider == "esger2" and got[0].instructions == "Reply in Hindi." and got[0].ready
 
 
 def test_shortcut_field_takes_the_keys_you_press(qt):

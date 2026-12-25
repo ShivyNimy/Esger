@@ -7,12 +7,7 @@ from .gemini import Gemini
 from .openai import OpenAI
 
 PROVIDERS = {
-    "esger": "Esger-1.0 (built in: free, offline, simple commands)",
     "esger2": "Esger-2.5 (built in: free, offline, faster, finds things on screen)",
-    "gemini": "Google Gemini (has a free tier)",
-    "openai": "OpenAI (GPT-6.1 Terra, the model behind Skydive)",
-    "anthropic": "Claude Fable 5.2 (powerful, paid)",
-    "local": "On this PC or another server (Ollama, LM Studio…)",
 }
 
 
