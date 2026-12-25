@@ -89,6 +89,43 @@ def click(x, y):
 # --------------------------------------------------------------------------------------------
 
 
+def _children(pid):
+    """Pids whose parent is `pid`. A one-file app's real process is its bootloader's child,
+    so its windows belong to the child, not to the pid we started."""
+    kernel32 = w.kernel32
+    kernel32.CreateToolhelp32Snapshot.restype = C.c_void_p
+    kernel32.CreateToolhelp32Snapshot.argtypes = [w.W.DWORD, w.W.DWORD]
+
+    class ENTRY(C.Structure):
+        _fields_ = [  # fmt: skip
+            ("dwSize", w.W.DWORD),
+            ("cntUsage", w.W.DWORD),
+            ("th32ProcessID", w.W.DWORD),
+            ("th32DefaultHeapID", C.c_size_t),
+            ("th32ModuleID", w.W.DWORD),
+            ("cntThreads", w.W.DWORD),
+            ("th32ParentProcessID", w.W.DWORD),
+            ("pcPriClassBase", C.c_long),
+            ("dwFlags", w.W.DWORD),
+            ("szExeFile", w.WCHAR * 260),
+        ]
+
+    snap = kernel32.CreateToolhelp32Snapshot(0x2, 0)  # TH32CS_SNAPPROCESS
+    if not snap or snap == C.c_void_p(-1).value:
+        return []
+    found, entry = [], ENTRY()
+    entry.dwSize = C.sizeof(entry)
+    try:
+        ok = kernel32.Process32FirstW(snap, C.byref(entry))
+        while ok:
+            if entry.th32ParentProcessID == pid:
+                found.append(entry.th32ProcessID)
+            ok = kernel32.Process32NextW(snap, C.byref(entry))
+    finally:
+        kernel32.CloseHandle(snap)
+    return found
+
+
 @pytest.fixture(scope="module")
 def desk():
     desktop = open_desktop(pointer="instant")
@@ -110,11 +147,17 @@ class Running:
 
     def windows(self):
         found = []
+        pids, frontier = {self.process.pid}, [self.process.pid]
+        while frontier:  # the app and (for a one-file build) its child process
+            for child in _children(frontier.pop()):
+                if child not in pids:
+                    pids.add(child)
+                    frontier.append(child)
 
         def visit(hwnd, _):
             pid = w.W.DWORD()
             w.GetWindowThreadProcessId(hwnd, C.byref(pid))
-            if pid.value == self.process.pid and w.IsWindowVisible(hwnd):
+            if pid.value in pids and w.IsWindowVisible(hwnd):
                 r = w.W.RECT()
                 w.GetWindowRect(hwnd, C.byref(r))
                 if r.right - r.left > 100:
@@ -188,8 +231,14 @@ def esger(desk, tmp_path):
 
     yield start
     for app in running:
-        app.process.kill()
-        app.process.wait()
+        subprocess.run(
+            ["taskkill", "/f", "/t", "/pid", str(app.process.pid)], capture_output=True
+        )  # /t: the whole tree, or a one-file app's child process outlives the test
+        try:
+            app.process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            app.process.kill()
+            app.process.wait()
         app.output.close()
     for server in servers:
         server.server.shutdown()
