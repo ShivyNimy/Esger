@@ -206,6 +206,19 @@ def test_the_microphone_dictates_with_windows_when_the_model_has_no_ears(make):
     assert "Windows is listening" in app.panel.reply.lines[-1]
 
 
+def test_the_cross_closes_the_panel_and_stops_the_work(make):
+    app = make('open "notepad"\ntype "' + "x" * 1400 + '"\n')
+    assert not app.panel.close_button.isHidden()
+    type_in(app, "go")
+    assert until(lambda: len(app.desk.text) > 20)
+    app.panel.close_button.click()
+    assert app.panel.isHidden() and app.panel.closed_by_user
+    assert finished(app) and app.ends == ["stopped"]
+    assert app.panel.isHidden()  # the "Stopped." line must not reopen a panel the user just closed
+    app.panel.appear()
+    assert app.panel.isVisible() and not app.panel.closed_by_user
+
+
 def test_drawings_go_away_when_the_screen_underneath_changes(make):
     app = make('open "notepad"\ndraw circle "Text editor" "Write here"\ndone Look at the circle.')
     type_in(app, "where do I write?")

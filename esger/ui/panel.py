@@ -129,6 +129,7 @@ class Panel(QWidget):
     settings_wanted = Signal()
     composing = Signal()  # the user is in the middle of typing a message
     dismissed = Signal()  # the user closed the reply
+    close_wanted = Signal()  # the user clicked the panel's cross
 
     def __init__(self, review_seconds: float = 4) -> None:
         flags = Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
@@ -140,6 +141,7 @@ class Panel(QWidget):
         self.review_seconds = review_seconds
         self.busy = False
         self.pinned = False  # there are drawings on screen; the reply stays until the user closes it
+        self.closed_by_user = False  # closed with the cross; a late "Stopped." must not pop it back open
         self._answer = None
         self._ends = 0.0
         self._prompt = "What should I do?"
@@ -164,6 +166,8 @@ class Panel(QWidget):
         self.stop.setCursor(Qt.CursorShape.PointingHandCursor)
         self.stop.clicked.connect(self.stopped)
         self.stop.hide()
+        self.close_button = t.IconButton("close", "Close panel")
+        self.close_button.clicked.connect(self._close_window)
 
         bar = QHBoxLayout()
         bar.setContentsMargins(16, 10, 10, 10)
@@ -174,6 +178,7 @@ class Panel(QWidget):
         bar.addWidget(self.mic)
         bar.addWidget(self.menu)
         bar.addWidget(self.stop)
+        bar.addWidget(self.close_button)
 
         self.heard = QLabel()
         self.heard.setFont(t.font(13))
@@ -377,6 +382,12 @@ class Panel(QWidget):
         self.new_request()
         self.dismissed.emit()
 
+    def _close_window(self) -> None:
+        self.closed_by_user = True
+        self._dismiss()
+        self.hide()
+        self.close_wanted.emit()
+
     def _maybe_dismiss(self) -> None:
         if self.busy or self.pinned:
             return
@@ -402,6 +413,7 @@ class Panel(QWidget):
     # -- showing ---------------------------------------------------------------------------
 
     def appear(self, activate: bool = True) -> None:
+        self.closed_by_user = False
         if not self.isVisible():
             screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
             area = screen.availableGeometry()

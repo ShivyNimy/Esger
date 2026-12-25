@@ -168,6 +168,7 @@ class App(QObject):
         panel.submitted.connect(self._submit)
         panel.stopped.connect(self._stop)
         panel.dismissed.connect(self._dismissed)
+        panel.close_wanted.connect(self._close_panel)
         panel.composing.connect(lambda: self.agent.user_activity("keyboard"))
         panel.mic_toggled.connect(self._mic)
         panel.settings_wanted.connect(self.open_settings)
@@ -332,14 +333,15 @@ class App(QObject):
         if kind == "heard":
             self.panel.new_request()
         self.panel.add_line(kind, text)
-        if not self.panel.isVisible():
+        if not self.panel.isVisible() and not self.panel.closed_by_user:
             self.panel.appear(activate=False)
         self._say(text if kind != "heard" else "")
 
     def _ring(self, text: str) -> None:
         """A timer has run out."""
         self.panel.add_line("done", text)
-        self.panel.appear(activate=False)
+        if not self.panel.closed_by_user:
+            self.panel.appear(activate=False)
         self.tray.showMessage("Esger", text, app_icon())
         self.qt.beep()
         self._say(text)
@@ -388,6 +390,13 @@ class App(QObject):
     def _dismissed(self) -> None:
         self.speaker.hush()
         self._clear()
+
+    def _close_panel(self) -> None:
+        """The cross was clicked: stop work and listening. The panel is already hidden,
+        and `closed_by_user` keeps the late "Stopped." from reopening it."""
+        self._stop()
+        self.listener.stop()
+        self.panel.mic.setChecked(False)
 
     # -- tray --------------------------------------------------------------------------------
 
