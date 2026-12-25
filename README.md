@@ -1,6 +1,6 @@
 # Esger
 
-A desktop agent for Windows. Press the shortcut, type what you want, and watch Esger carry it out while you stay in control. Its one built-in model, Esger-2.5, handles everyday commands offline — by typing or by voice — with the same safety checks on every action; Esger stops when you take over.
+A desktop agent for Windows. Press the shortcut, type or say what you want, and watch Esger carry it out while you stay in control. With voice replies on (the default), Esger speaks up when a job finishes — “Done…” — and says straight away if a step hits a problem, then looks again and tries another way. Its one built-in model, Esger-2.5, handles everyday commands offline with the same safety checks on every action; Esger stops when you take over.
 
 ## Install
 
@@ -44,7 +44,7 @@ That's the only model there is — Settings has no model choice to make.
 
 With **Esger-2.5**, keep requests short and direct: “open notepad and write hello”, “search YouTube for lofi”, “turn the volume down”, “pause this video”, or “what is 15 times 8”. It reads the list of controls on screen rather than pictures; for questions about a picture or more involved work, it says so plainly.
 
-- **Ctrl+Shift+Space** (changeable in settings) opens the panel, ready for typing. Type a request, or click the microphone and speak: Esger uses Windows dictation (Win+H) and sends automatically when the words stop changing, then stops listening. Hands-free everyday commands — “pause this video”, “volume up”, “mute”, “next track”, “open VS Code” — work offline with Esger-2.5, as do its built-in beginner-coding and simple video-trimming skills.
+- **Ctrl+Shift+Space** (changeable in settings) opens the panel, ready for typing. Type a request, or click the microphone once and speak: Esger uses Windows dictation (Win+H), sends automatically when the words stop changing, speaks the result, then listens again for the next command. Press Esc, the cross or Stop to end hands-free listening; typing in the box ends it too. If a step fails, Esger says what the problem is right away instead of going quiet. Hands-free everyday commands — “pause this video”, “volume up”, “mute”, “next track”, “open VS Code” — work offline with Esger-2.5, as do its built-in beginner-coding and simple video-trimming skills. For coding jobs it says “Done” after the editor save steps finish; for Terminal jobs (running a program, ffmpeg) it says it has started them, and their output stays in Terminal.
 - **Esc twice** within a second, the **Stop** button, or just taking the mouse/keyboard stops it at once. It keeps what you did and can carry on after.
 - The **×** at the panel's top-right closes the panel; Esger stays in the tray (use *Quit* there to exit completely). The tray icon (bottom-right) holds *Open Esger*, *Start a new conversation*, *Settings* and *Quit*. There is also a “start with Windows” option.
 - One task from the terminal, with nothing on screen: `esger open notepad and write hello`

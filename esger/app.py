@@ -7,6 +7,7 @@ import getpass
 import logging
 import sys
 import threading
+import time
 from collections.abc import Callable, Coroutine
 from logging.handlers import RotatingFileHandler
 from typing import Any
@@ -146,6 +147,9 @@ class App(QObject):
         )
         self.settings_window: SettingsWindow | None = None
         self._voice_loop = False  # after a spoken command, keep listening for the next one until told to stop
+        self._task_acted = False  # this task changed something, so its final reply is a completion
+        self._listen_pending = False  # hands-free listening is waiting for Esger to finish speaking
+        self._listen_deadline = 0.0
         self._under: list[tuple[Rect, bytes]] = []  # what the drawings were drawn over
 
         self.watcher = UserWatcher(self.agent.user_activity, self._stop, self.hotkey.emit)
@@ -175,6 +179,7 @@ class App(QObject):
         self.voice_failed.connect(self._voice_failed)
         self.hotkey.connect(self._summoned)
         self.later.connect(lambda work: work())
+        self._listen_timer = QTimer(self, interval=100, timeout=self._resume_listening)
         self._stale = QTimer(self, interval=500, timeout=self._check_drawings)
 
         self._tray()
@@ -237,11 +242,19 @@ class App(QObject):
     def _ready(self) -> bool:
         return self.settings.ready  # Esger-2.5 is built in, so this is simply true
 
+    def _clear_listen_pending(self) -> None:
+        self._listen_pending = False
+        self._listen_deadline = 0.0
+        self._listen_timer.stop()
+
     def _voice_loop_off(self) -> None:
         self._voice_loop = False
+        self._clear_listen_pending()
 
     def _submit(self, text: str) -> None:
         self._voice_loop = False  # typed by hand: hands-free listening ends here
+        self._clear_listen_pending()
+        self._task_acted = False
         if self.panel.dictating:  # Enter was pressed by hand; stop Windows listening too
             self._stop_dictation()
         self.speaker.hush()
@@ -252,6 +265,8 @@ class App(QObject):
 
     def _stop(self) -> None:
         self._voice_loop = False
+        self._clear_listen_pending()
+        self._task_acted = False
         self.speaker.hush()
         self.agent.stop()
 
@@ -260,7 +275,7 @@ class App(QObject):
         if self.panel.isVisible() and self.settings.ready:
             self.engine.call(self.agent.brain.warm_up())
             if self._voice_loop and self.settings.provider == "esger2" and not self.panel.dictating:
-                self._dictate(announce=False)  # resume the hands-free loop where it left off
+                self._maybe_resume_listening()  # resume the hands-free loop, after any speech
 
     # -- voice -----------------------------------------------------------------------------
 
@@ -279,6 +294,8 @@ class App(QObject):
     def _dictate(self, announce: bool = True) -> None:
         """Let Windows do the listening: focus the text box and press Win+H, its dictation shortcut.
         What is said lands in the box as text; when the words stop changing, it is sent on its own."""
+        self._clear_listen_pending()
+        self.speaker.hush()  # never let Windows dictation hear Esger itself
         self.panel.mic.setChecked(False)
         self.panel.appear()  # make this window active first: dictation types where the focus is
         try:
@@ -317,6 +334,7 @@ class App(QObject):
         if self.panel.answer(text):
             self._voice_loop = True  # keep listening after this question, for the next command
             return
+        self._task_acted = False
         self.panel.new_request()
         if self._ready():
             self._voice_loop = True
@@ -336,10 +354,12 @@ class App(QObject):
     def _voice_failed(self, message: str) -> None:
         self.panel.mic.setChecked(False)
         self.panel.add_line("error", message)
+        self._say(f"There's a problem. {message}", force=True)
 
     def _heard(self, wav: bytes) -> None:
         brain = self.agent.brain
         if brain.hears and not self.panel.asking:
+            self._task_acted = False
             self.agent.submit(audio=wav)  # the model listens for itself
             return
 
@@ -353,6 +373,7 @@ class App(QObject):
 
     def _understood(self, text: str) -> None:
         if not self.panel.answer(text):
+            self._task_acted = False
             self.panel.new_request()
             self.panel.add_line("heard", text)
             self.agent.submit(text)
@@ -361,19 +382,62 @@ class App(QObject):
 
     def _state(self, name: str, detail: str) -> None:
         self.panel.set_state(name, detail)
+        if name == "acting" and detail != "Looking":
+            self._task_acted = True
         if name == "paused":
             self._voice_loop = False  # you took over the mouse or keyboard; don't steal the focus back
+            self._clear_listen_pending()
         if name == "idle":
             self.overlay.halo.rest()
-        if (
+        if name in ("idle", "waiting"):
+            self._maybe_resume_listening()  # listen again for the next command, or the answer to a question
+        if name == "idle":
+            self._task_acted = False
+
+    def _can_listen(self) -> bool:
+        return (
             self._voice_loop
-            and name in ("idle", "waiting")
             and self.settings.provider == "esger2"
             and self.panel.isVisible()
             and not self.panel.closed_by_user
             and not self.panel.dictating
-        ):
-            self._dictate(announce=False)  # listen again for the next command, or the answer to a question
+            and (not self.panel.busy or self.panel.asking)
+        )
+
+    def _queue_listening(self) -> None:
+        """Wait until Esger has finished speaking, then resume hands-free dictation."""
+        if not self._voice_loop:
+            return
+        self._listen_pending = True
+        if self._listen_deadline < time.monotonic():
+            self._listen_deadline = time.monotonic() + 30
+        self._listen_timer.start()
+
+    def _maybe_resume_listening(self) -> None:
+        if not self._can_listen():
+            return
+        if self.speaker.speaking:
+            self._queue_listening()
+            return
+        self._clear_listen_pending()
+        self._dictate(announce=False)
+
+    def _resume_listening(self) -> None:
+        if not self._listen_pending:
+            self._listen_timer.stop()
+            return
+        if not self._voice_loop or self.settings.provider != "esger2" or self.panel.closed_by_user:
+            self._clear_listen_pending()
+            return
+        if not self.panel.isVisible():
+            self._listen_timer.stop()  # _summoned resumes it when the panel comes back
+            return
+        if self.panel.dictating or (self.panel.busy and not self.panel.asking):
+            return
+        if self.speaker.speaking and time.monotonic() < self._listen_deadline:
+            return
+        self._clear_listen_pending()
+        self._dictate(announce=False)
 
     def _spoke(self, kind: str, text: str) -> None:
         if kind == "heard":
@@ -381,7 +445,39 @@ class App(QObject):
         self.panel.add_line(kind, text)
         if not self.panel.isVisible() and not self.panel.closed_by_user:
             self.panel.appear(activate=False)
-        self._say(text if kind != "heard" else "")
+        self._say(self._speech_for(kind, text))
+
+    def _speech_for(self, kind: str, text: str) -> str:
+        """What to say aloud for this line. Finished jobs and problems are always spoken (when voice
+        replies are on); progress chatter only while the user is in a voice conversation, so typed
+        work isn't narrated step by step."""
+        clean = " ".join(text.split()).strip()
+        if not clean or kind == "heard":
+            return ""
+        if kind == "error":
+            return clean if clean.lower().startswith("there's a problem") else f"There's a problem. {clean}"
+        if kind == "ask":
+            return clean
+        if kind == "done":
+            lowered = clean.lower()
+            unfinished = lowered.startswith(
+                ("running", "converting", "trimming", "compressing", "resizing", "removing", "opening", "starting")
+            )
+            failed = any(
+                word in lowered
+                for word in ("sorry", "can't", "cannot", "couldn't", "could not", "not sure", "unable", "failed")
+            )
+            if self._task_acted and not unfinished and not failed and not lowered.startswith("done"):
+                return f"Done. {clean}"
+            return clean
+        if kind == "say" and (
+            self._voice_loop
+            or self.panel.mic.isChecked()
+            or getattr(self.listener, "running", False)
+            or getattr(self.listener, "on", False)
+        ):
+            return clean
+        return ""
 
     def _ring(self, text: str) -> None:
         """A timer has run out."""
@@ -390,15 +486,25 @@ class App(QObject):
             self.panel.appear(activate=False)
         self.tray.showMessage("Esger", text, app_icon())
         self.qt.beep()
-        self._say(text)
+        self._say(text, force=True)
 
     def _ask(self, check: safety.Check, settle: Callable[[bool], None]) -> None:
         self.panel.ask(check, settle)
-        self._say(check.question)
+        self._say(check.question, force=True)
 
-    def _say(self, text: str) -> None:
-        if text and self.settings.speak and self.panel.mic.isChecked():
-            self.speaker.say(text)
+    def _say(self, text: str, force: bool = False) -> None:
+        """Speak `text` if voice replies are on. Never speak over Windows dictation (it would type
+        Esger's own words); a forced message (a question or a finished/problem reply) pauses
+        dictation first, and hands-free listening resumes after the speech ends."""
+        if not text or not self.settings.speak:
+            return
+        if self.panel.dictating:
+            if not force:
+                return
+            self._stop_dictation()
+        self.speaker.say(text)
+        if self._voice_loop:
+            self._queue_listening()
 
     # -- drawings ----------------------------------------------------------------------------
 

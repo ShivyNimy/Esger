@@ -1,7 +1,9 @@
 import json
 import math
+import queue
 import random
 import struct
+import threading
 
 import pytest
 
@@ -22,6 +24,18 @@ def run(pattern):
             if pcm := segmenter.feed(LOUD if voiced else QUIET):
                 found.append(len(pcm) // voice.FRAME_BYTES)
     return found
+
+
+def test_hushing_the_speaker_drops_queued_messages():
+    """Stop/new work must not let an old completion or problem speak late."""
+    speaker = voice.Speaker.__new__(voice.Speaker)  # no thread: just the queue state
+    speaker.speaking, speaker._hush = True, threading.Event()
+    speaker._jobs = queue.Queue()
+    speaker._jobs.put("old")
+    speaker.hush()
+    assert not speaker.speaking and speaker._jobs.empty()
+    speaker.say("new")
+    assert speaker.speaking and not speaker._hush.is_set() and speaker._jobs.get_nowait() == "new"
 
 
 def test_two_sentences_become_two_requests():

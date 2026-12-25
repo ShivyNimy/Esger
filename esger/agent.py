@@ -108,6 +108,7 @@ class Agent:
         self._acting = False  # Esger has its hands on the mouse and keyboard
         self._user_at = self._answered_at = 0.0
         self._steps_taken = 0
+        self._last_problem = ""  # the last problem already shown; don't repeat it aloud every retry
         self._draining: asyncio.Task | None = None
         self._lock = threading.Lock()
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -162,6 +163,7 @@ class Agent:
         """Carry out what's in the inbox. Returns how it ended: done, ask, stopped or error."""
         self.busy, self._stopping = True, False
         self._steps_taken = 0
+        self._last_problem = ""
         if self._loop is None:
             self._loop, self._wake = asyncio.get_running_loop(), asyncio.Event()
         if any(r.text for r in self._inbox):  # with speech, wait until it's clear that it was a request
@@ -204,6 +206,9 @@ class Agent:
             repeated = repeated + 1 if same else 0
             if repeated == 1:
                 self._news.append("You wrote the same script twice. It isn't getting anywhere; do something different.")
+                self._announce_problem(
+                    "There's a problem: I seem to be repeating the same step. I'm trying a different way."
+                )
             elif repeated >= 3:
                 self.face.said("error", "I'm going round in circles on this one, so I stopped.")
                 return "error"
@@ -214,6 +219,30 @@ class Agent:
         self._news.append("The user pressed Stop. Don't continue that task unless they ask.")
         self.face.said("say", "Stopped.")
         return "stopped"
+
+    def _announce_problem(self, message: str, kind: str = "error") -> None:
+        """Show a problem straight away (the panel then reads it aloud when voice replies are on)."""
+        if message == self._last_problem:
+            return
+        self._last_problem = message
+        self.face.said(kind, message)
+
+    def _problem(self, error: DesktopError) -> None:
+        """Turn a failed step into a short message for the user, without the model's script details."""
+        text = " ".join(str(error).split()).strip()
+        lowered = text.lower()
+        if lowered.startswith("the user said no"):
+            self._announce_problem("Okay, I won't do that step.", "say")
+            return
+        if lowered.startswith("the user stopped this step"):
+            self._announce_problem("Okay, I stopped that step.", "say")
+            return
+        detail = text or "that step didn't finish"
+        if len(detail) > 220:
+            detail = detail[:219].rstrip() + "…"
+        if detail[-1] not in ".!?":
+            detail += "."
+        self._announce_problem(f"There's a problem: {detail} I'm looking at the screen and trying another way.")
 
     async def _wait_for_user(self) -> None:
         """The user has the controls. Carry on once they have let go for a moment."""
@@ -283,6 +312,9 @@ class Agent:
                     continue
                 if isinstance(item, Bad):
                     report.append(f"NOT UNDERSTOOD {item.line!r}: {item.why}. Everything after it was skipped.")
+                    self._announce_problem(
+                        "There's a problem: part of that instruction didn't run. I'm looking at the screen again."
+                    )
                     failed = True
                     break
                 acted = True
@@ -313,6 +345,7 @@ class Agent:
                     remark, trusted = await self._run(item, cancel, trusted)
                 except DesktopError as error:
                     report.append(f"FAILED {item.line}: {error} Everything after it was skipped.")
+                    self._problem(error)
                     failed = True
                     break
                 ran.append(item.line)

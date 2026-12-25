@@ -662,7 +662,7 @@ fn coding(text: &str, low: &str) -> Option<String> {
     let editor = if low.contains("notepad") { "notepad" } else { "VS Code" };
     let code = code.trim_matches('\n');
     Some(format!(
-        "open \"{editor}\"\nwait 2\npaste <<<\n{code}\n>>>\npress ctrl+s\nfill \"File name:\" \"{file}\"\nclick button \"Save\"\ndone I wrote {file} in {editor} and saved it. To try it: {}.\n",
+        "open \"{editor}\"\nwait 2\npaste <<<\n{code}\n>>>\npress ctrl+s\nfill \"File name:\" \"{file}\"\nclick button \"Save\"\ndone Done — I wrote {file} in {editor} and saved it. To try it: {}.\n",
         run_hint(lang, &file)
     ))
 }
@@ -683,6 +683,7 @@ mod tests {
         assert!(out.starts_with("open \"VS Code\"\n"), "{out}");
         assert!(out.contains("paste <<<\nnumbers = [5, 2, 9, 1, 7]"), "{out}");
         assert!(out.contains("sort_list.py"), "{out}");
+        assert!(out.contains("done Done — I wrote sort_list.py"), "{out}");
         assert!(reply("write code to read a csv file").unwrap().contains("import csv"));
         assert!(reply("make a hello world in javascript").unwrap().contains("console.log"));
         assert!(reply("create a webpage that says Welcome").unwrap().contains("<h1>"));

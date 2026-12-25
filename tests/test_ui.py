@@ -38,15 +38,16 @@ class PretendWatcher:
 
 
 class PretendSpeaker:
-    speaking = False
-
     def __init__(self) -> None:
         self.said: list[str] = []
+        self.speaking = False
 
     def say(self, text) -> None:
         self.said.append(text)
+        self.speaking = True
 
-    def hush(self) -> None: ...
+    def hush(self) -> None:
+        self.speaking = False
 
 
 class PretendListener:
@@ -217,12 +218,48 @@ def test_dictated_speech_is_sent_by_itself_when_it_pauses(make):
     assert finished(app)
     assert ("press", "esc") in app.desk.log  # Windows stopped listening before the work started elsewhere
     assert app.desk.log.index(("press", "esc")) < app.desk.log.index(("press", "playpause"))
-    # Hands-free loop: once the command is done Esger listens again for the next one.
+    # The finished command is spoken back, even though dictation leaves the mic button unchecked.
+    assert app.speaker.said == ["Done. Paused."]
+    # Hands-free loop: Esger waits until it has finished speaking before listening again,
+    # so Windows dictation cannot hear and type its own "Done".
+    assert not app.panel.dictating and app.desk.log.count(("press", "win", "h")) == 1
+    app.speaker.speaking = False
     assert until(lambda: app.panel.dictating and app.desk.log.count(("press", "win", "h")) >= 2)
     assert app.panel.input.text() == "" and app.panel.isVisible()
     app.panel._ignore_escape = False  # the synthetic Esc was already delivered; a real one reaches the panel now
     app.panel.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier))
     assert not app.panel.dictating and not app._voice_loop  # Esc ends the loop
+
+
+def test_a_typed_job_says_done_when_it_finishes(make):
+    """Voice replies are not tied to the mic button: a typed coding-style job still says Done."""
+    app = make('open "notepad"\ntype "print(1)"\ndone I saved it.')
+    assert not app.panel.mic.isChecked()
+    type_in(app, "write and save the code")
+    assert finished(app)
+    assert app.panel.reply.lines == ["I saved it."]
+    assert app.speaker.said == ["Done. I saved it."]
+
+
+def test_no_speech_when_voice_replies_are_turned_off(make):
+    app = make(
+        "press playpause\ndone Paused.",
+        settings=Settings("esger2", {}, resume_after=0.2, review_seconds=1, speak=False),
+    )
+    type_in(app, "pause this video")
+    assert finished(app)
+    assert app.speaker.said == [] and app.panel.reply.lines == ["Paused."]
+
+
+def test_a_failed_step_says_the_problem_at_once(make):
+    """A step that cannot be done is announced as it happens, then the recovery is announced too."""
+    app = make('click "Nope"\n', "done Recovered.")
+    type_in(app, "click the missing button")
+    assert finished(app)
+    problem = next(line for line in app.panel.reply.lines if line.startswith("There's a problem:"))
+    assert app.speaker.said[0] == problem
+    assert app.speaker.said[-1] == "Done. Recovered."
+    assert app.panel.reply.lines[-1] == "Recovered."
 
 
 def test_silent_dictation_says_how_to_check_it(make):
@@ -271,6 +308,7 @@ def test_settings_offer_only_esger_2_5(qt):
     window = SettingsWindow(Settings("gemini", {"gemini": "old-key"}))
     window.show()
     assert window.model_name.text().startswith("Esger-2.5")
+    assert "problems aloud" in window.speak.text()
     assert not hasattr(window, "provider") and not hasattr(window, "key") and not hasattr(window, "url")
     window.instructions.setPlainText("Reply in Hindi.")
     got = []

@@ -100,6 +100,7 @@ async def test_coding_and_video_skills(brain):
     code = brain.reply([Message("user", asked=["write a Python function to sort a list"])])
     assert code.startswith('open "VS Code"\n')
     assert "paste <<<\nnumbers = [5, 2, 9, 1, 7]" in code and "sort_list.py" in code
+    assert "\ndone Done — I wrote sort_list.py in VS Code and saved it." in code
     assert "csv" in brain.reply([Message("user", asked=["write code to read a csv file named students.csv"])])
     assert 'open("students.csv"' in brain.reply(
         [Message("user", asked=["read a csv file named students.csv in python"])]

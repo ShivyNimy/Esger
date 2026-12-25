@@ -43,12 +43,23 @@ async def test_acts_while_the_model_is_still_writing():
 
 
 async def test_nothing_runs_after_a_failed_step():
-    agent, desk, _, brain = make('open "notepad"\nclick "Bold"\ntype "should not appear"\n', "done Can't.")
+    agent, desk, face, brain = make('open "notepad"\nclick "Bold"\ntype "should not appear"\n', "done Can't.")
     started = time.monotonic()
     await ask(agent)
     assert desk.text == ""
     assert 'FAILED click "Bold"' in brain.last_text and "skipped" in brain.last_text
     assert time.monotonic() - started < 9
+    # The user is told about the problem straight away, not only in the model's next report.
+    assert any(kind == "error" and text.startswith("There's a problem:") for kind, text in face.lines)
+
+
+async def test_an_ununderstood_line_is_told_to_the_user():
+    agent, _, face, _ = make("click\n", "done Recovered.")
+    assert await ask(agent) == "done"
+    assert (
+        "error",
+        "There's a problem: part of that instruction didn't run. I'm looking at the screen again.",
+    ) in face.lines
 
 
 async def test_similar_names_are_suggested():

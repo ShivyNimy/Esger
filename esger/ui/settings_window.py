@@ -148,7 +148,7 @@ class SettingsWindow(QWidget):
         self.startup = self._check("Start Esger when I sign in to Windows", self.settings.start_with_windows)
 
         self._heading("Voice")
-        self.speak = self._check("Read replies aloud while the microphone is on", self.settings.speak)
+        self.speak = self._check("Speak replies, questions and problems aloud", self.settings.speak)
 
         self._heading("Your instructions")
         self.instructions = QPlainTextEdit(self.settings.instructions)

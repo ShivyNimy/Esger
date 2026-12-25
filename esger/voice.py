@@ -157,16 +157,24 @@ class Speaker:
 
     def __init__(self) -> None:
         self.speaking = False
-        self._jobs: queue.SimpleQueue = queue.SimpleQueue()
+        self._jobs: queue.Queue[str] = queue.Queue()
         self._hush = threading.Event()
         threading.Thread(target=self._run, name="speaker", daemon=True).start()
 
     def say(self, text: str) -> None:
+        self._hush.clear()  # a new message is meant to be heard, even after an earlier hush
         self.speaking = True
         self._jobs.put(text)
 
     def hush(self) -> None:
+        """Stop the current message and drop anything queued, so stale replies never speak late."""
         self._hush.set()
+        while True:
+            try:
+                self._jobs.get_nowait()
+            except queue.Empty:
+                break
+        self.speaking = False
 
     def _run(self) -> None:
         import comtypes
@@ -177,10 +185,11 @@ class Speaker:
         while True:
             text = self._jobs.get()
             try:
+                if self._hush.is_set():
+                    continue  # hushed after being picked up, but before it started: don't say it
                 if voice is None:
                     voice = comtypes.client.CreateObject("SAPI.SpVoice", dynamic=True)
                     usual = voice.Voice
-                self._hush.clear()
                 languages = next((ids for pattern, ids in _SCRIPTS if pattern.search(text)), None)
                 chosen = usual
                 if languages:
