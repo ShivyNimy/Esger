@@ -24,6 +24,15 @@ from .brains.openai import transcribe
 from .desktop import DesktopError, open_desktop
 from .desktop.base import Cancel, Rect
 from .executor import Executor
+from .i18n import (
+    detect_language,
+    language_code,
+    language_from_instructions,
+    localize_line,
+    normalize_request,
+    speech_done,
+)
+from .i18n import phrase as lang_phrase
 from .phrases import chord, phrase
 from .script import Action
 from .settings import Settings, folder
@@ -146,6 +155,7 @@ class App(QObject):
             self.heard.emit, self.level.emit, self.voice_failed.emit, lambda: self.speaker.speaking
         )
         self.settings_window: SettingsWindow | None = None
+        self._language = language_from_instructions(self.settings.instructions) or "en"
         self._voice_loop = False  # after a spoken command, keep listening for the next one until told to stop
         self._task_acted = False  # this task changed something, so its final reply is a completion
         self._listen_pending = False  # hands-free listening is waiting for Esger to finish speaking
@@ -206,6 +216,8 @@ class App(QObject):
 
         s = self.settings
         self.agent.instructions, self.agent.resume_after = s.instructions, s.resume_after
+        chosen = language_code(getattr(s, "language", "auto"), "auto")
+        self._language = chosen if chosen != "auto" else (language_from_instructions(s.instructions) or self._language)
         self.agent.folders = "\n".join(f"{name}: {path}" for name, path in known_folders().items())
         self.desktop.input.pointer = s.pointer
         self.panel.review_seconds = s.review_seconds
@@ -251,6 +263,22 @@ class App(QObject):
         self._voice_loop = False
         self._clear_listen_pending()
 
+    def _user_language(self, text: str) -> str:
+        """The language of this request: the setting/instructions if chosen, else its own words
+        (a bare "sí"/"yes" keeps the language already in use)."""
+        setting = language_code(getattr(self.settings, "language", "auto"), "auto")
+        if setting != "auto":
+            return setting
+        if named := language_from_instructions(self.settings.instructions):
+            return named
+        return detect_language(text, self._language)
+
+    def _prepare_request(self, text: str) -> str:
+        """Remember the user's language, and hand Esger-2.5 the equivalent English/Hinglish request."""
+        if text and text.strip():
+            self._language = self._user_language(text)
+        return normalize_request(text, self._language)
+
     def _submit(self, text: str) -> None:
         self._voice_loop = False  # typed by hand: hands-free listening ends here
         self._clear_listen_pending()
@@ -258,8 +286,9 @@ class App(QObject):
         if self.panel.dictating:  # Enter was pressed by hand; stop Windows listening too
             self._stop_dictation()
         self.speaker.hush()
+        prepared = self._prepare_request(text)
         if self._ready():
-            self.agent.submit(text)
+            self.agent.submit(prepared)
         else:
             self.panel.input.setText(text)  # still there once a model is set up
 
@@ -302,15 +331,21 @@ class App(QObject):
             self.desktop.press(("win", "h"), Cancel())
         except DesktopError:
             self._voice_loop = False
-            self._voice_failed("Windows dictation didn't start. Click the text box and press Win+H to dictate.")
+            self._voice_failed(
+                lang_phrase(self._language, "dictation_failed")
+                if self._language != "en"
+                else "Windows dictation didn't start. Click the text box and press Win+H to dictate."
+            )
             return
         self.panel.dictation(True)
         if announce:
-            self.panel.add_line(
-                "info",
-                "Windows is listening — speak, then pause; I'll send it automatically. "
-                "I'll keep listening for the next one; press Esc to stop.",
+            listening = (
+                lang_phrase(self._language, "listening")
+                if self._language != "en"
+                else "Windows is listening — speak, then pause; I'll send it automatically. "
+                "I'll keep listening for the next one; press Esc to stop."
             )
+            self.panel.add_line("info", listening)
 
     def _stop_dictation(self) -> None:
         """Stop Windows' listening with Esc, without letting that Esc clear or close the panel."""
@@ -336,9 +371,10 @@ class App(QObject):
             return
         self._task_acted = False
         self.panel.new_request()
+        prepared = self._prepare_request(text)
         if self._ready():
             self._voice_loop = True
-            self.agent.submit(text)
+            self.agent.submit(prepared)
         else:
             self._voice_loop = False
             self.panel.input.setText(text)  # still there once a model is set up
@@ -347,14 +383,22 @@ class App(QObject):
         """Win+H was pressed but no words arrived: Windows dictation needs a Microsoft sign-in and internet."""
         self.panel.add_line(
             "info",
-            "Still no words in the box. Windows dictation needs a Microsoft sign-in and internet — "
+            lang_phrase(self._language, "no_words")
+            if self._language != "en"
+            else "Still no words in the box. Windows dictation needs a Microsoft sign-in and internet — "
             "click the box and press Win+H yourself to check it started.",
         )
 
     def _voice_failed(self, message: str) -> None:
         self.panel.mic.setChecked(False)
-        self.panel.add_line("error", message)
-        self._say(f"There's a problem. {message}", force=True)
+        shown = localize_line(message, self._language, "error")
+        self.panel.add_line("error", shown)
+        intro = lang_phrase(self._language, "problem_intro")
+        if shown.lower().startswith(intro.lower()) or shown.lower().startswith("there's a problem"):
+            spoken = shown
+        else:
+            spoken = f"{intro} {shown}"
+        self._say(spoken, force=True)
 
     def _heard(self, wav: bytes) -> None:
         brain = self.agent.brain
@@ -376,7 +420,7 @@ class App(QObject):
             self._task_acted = False
             self.panel.new_request()
             self.panel.add_line("heard", text)
-            self.agent.submit(text)
+            self.agent.submit(self._prepare_request(text))
 
     # -- the agent's events ------------------------------------------------------------------
 
@@ -442,45 +486,41 @@ class App(QObject):
     def _spoke(self, kind: str, text: str) -> None:
         if kind == "heard":
             self.panel.new_request()
-        self.panel.add_line(kind, text)
+        shown = text if kind == "heard" else localize_line(text, self._language, kind)
+        self.panel.add_line(kind, shown)
         if not self.panel.isVisible() and not self.panel.closed_by_user:
             self.panel.appear(activate=False)
-        self._say(self._speech_for(kind, text))
+        self._say(self._speech_for(kind, text, shown))
 
-    def _speech_for(self, kind: str, text: str) -> str:
-        """What to say aloud for this line. Finished jobs and problems are always spoken (when voice
-        replies are on); progress chatter only while the user is in a voice conversation, so typed
-        work isn't narrated step by step."""
+    def _speech_for(self, kind: str, text: str, shown: str | None = None) -> str:
+        """What to say aloud for this line, in the user's language. Finished jobs and problems are
+        always spoken (when voice replies are on); progress chatter only while the user is in a
+        voice conversation, so typed work isn't narrated step by step."""
         clean = " ".join(text.split()).strip()
+        shown = " ".join((shown if shown is not None else clean).split()).strip()
         if not clean or kind == "heard":
             return ""
         if kind == "error":
-            return clean if clean.lower().startswith("there's a problem") else f"There's a problem. {clean}"
+            intro = lang_phrase(self._language, "problem_intro")
+            if shown.lower().startswith(("there's a problem", intro.lower())):
+                return shown
+            return f"{intro} {shown}" if self._language != "en" else f"There's a problem. {shown}"
         if kind == "ask":
-            return clean
+            return shown
         if kind == "done":
-            lowered = clean.lower()
-            unfinished = lowered.startswith(
-                ("running", "converting", "trimming", "compressing", "resizing", "removing", "opening", "starting")
-            )
-            failed = any(
-                word in lowered
-                for word in ("sorry", "can't", "cannot", "couldn't", "could not", "not sure", "unable", "failed")
-            )
-            if self._task_acted and not unfinished and not failed and not lowered.startswith("done"):
-                return f"Done. {clean}"
-            return clean
+            return speech_done(clean, shown, self._language, self._task_acted)
         if kind == "say" and (
             self._voice_loop
             or self.panel.mic.isChecked()
             or getattr(self.listener, "running", False)
             or getattr(self.listener, "on", False)
         ):
-            return clean
+            return shown
         return ""
 
     def _ring(self, text: str) -> None:
         """A timer has run out."""
+        text = localize_line(text, self._language, "done")
         self.panel.add_line("done", text)
         if not self.panel.closed_by_user:
             self.panel.appear(activate=False)
@@ -489,8 +529,9 @@ class App(QObject):
         self._say(text, force=True)
 
     def _ask(self, check: safety.Check, settle: Callable[[bool], None]) -> None:
-        self.panel.ask(check, settle)
-        self._say(check.question, force=True)
+        question = localize_line(check.question, self._language, "ask")
+        self.panel.ask(safety.Check(check.level, question), settle)
+        self._say(question, force=True)
 
     def _say(self, text: str, force: bool = False) -> None:
         """Speak `text` if voice replies are on. Never speak over Windows dictation (it would type
@@ -502,7 +543,10 @@ class App(QObject):
             if not force:
                 return
             self._stop_dictation()
-        self.speaker.say(text)
+        try:
+            self.speaker.say(text, self._language)
+        except TypeError:  # a test double with the older one-argument say()
+            self.speaker.say(text)
         if self._voice_loop:
             self._queue_listening()
 

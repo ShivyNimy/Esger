@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..i18n import LANGUAGES, language_code
 from ..phrases import chord
 from ..settings import Settings
 from . import theme as t
@@ -149,6 +150,11 @@ class SettingsWindow(QWidget):
 
         self._heading("Voice")
         self.speak = self._check("Speak replies, questions and problems aloud", self.settings.speak)
+        self.language = self._choice(
+            "Reply language (Auto follows the language you speak or type)",
+            LANGUAGES,
+            language_code(getattr(self.settings, "language", "auto"), "auto"),
+        )
 
         self._heading("Your instructions")
         self.instructions = QPlainTextEdit(self.settings.instructions)
@@ -240,6 +246,7 @@ class SettingsWindow(QWidget):
             self.review.currentData(),
         )
         s.speak, s.start_with_windows = self.speak.isChecked(), self.startup.isChecked()
+        s.language = language_code(self.language.currentData(), "auto")
         s.instructions = self.instructions.toPlainText().strip()
         return deepcopy(s)
 

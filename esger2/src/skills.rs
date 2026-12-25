@@ -1,7 +1,8 @@
-//! Small ready-made jobs the network does not have to guess at: common beginner coding tasks
-//! (write the code, save the file, say how to run it), running a script or the tests, and simple
-//! video jobs (trim or convert a named file with ffmpeg when it is installed, otherwise open the
-//! video editor). Anything that does not match falls through to the model unchanged.
+//! Small ready-made jobs the network does not have to guess at: common coding tasks
+//! (write the code, save the file, say how to run it), small multi-file projects, running a
+//! script, the tests or a linter, and simple video jobs (trim, convert, resize, caption or
+//! join a named file with ffmpeg when it is installed, otherwise open the video editor).
+//! Anything that does not match — fixing or testing unseen code, say — falls through unchanged.
 
 fn words(low: &str) -> Vec<&str> {
     low.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| !w.is_empty()).collect()
@@ -81,11 +82,25 @@ fn file_named(low: &str, exts: &[&str], spaces: bool) -> Option<String> {
                 if let Some(pos) = name.rfind(" from ") {
                     name = name[pos + 6..].trim_start().to_string(); // "remove sound from video.mp4"
                 }
+                for sep in [" to ", " à ", " al ", " a ", " ao ", " para "] {
+                    if let Some(pos) = name.rfind(sep) {
+                        // "add subtitles from subs.srt to movie.mp4": the name is after the last
+                        // separator when what precedes it already looks like a file name.
+                        if name[..pos].contains('.') {
+                            name = name[pos + sep.len()..].trim_start().to_string();
+                        }
+                    }
+                }
             }
             loop {
                 let trimmed = [
                     "please ", "trim ", "cut ", "edit ", "convert ", "create ", "make ", "open ", "run ",
                     "execute ", "start ", "compress ", "resize ", "remove ", "mute ", "the ",
+                    "speed up ", "slow down ", "rotate ", "crop ", "add ", "join ", "merge ",
+                    "make a ", "take a ", "create a ", "extract a ", "grab a ",
+                    "a thumbnail of ", "thumbnail of ", "thumbnail de ", "una thumbnail de ",
+                    "of ", "de ", "del ", "a ", "an ", "una ", "un ", "la ", "el ", "le ", "les ",
+                    "des ", "von ", "di ", "y ", "et ", "und ", "e ", "do ", "da ",
                 ]
                 .iter()
                 .find_map(|p| name.strip_prefix(p));
@@ -157,12 +172,60 @@ fn ext_of(name: &str) -> &str {
     name.rsplit('.').next().unwrap_or("")
 }
 
-/// "run main.py", "run the tests": Terminal commands, confirmed by the usual safety check.
+fn second_named(low: &str, first: &str, exts: &[&str]) -> Option<String> {
+    let start = low.find(first).map(|p| p + first.len()).unwrap_or(0);
+    file_named(&low[start..], exts, true)
+}
+
+fn atempo_chain(factor: f64) -> String {
+    let mut factors: Vec<f64> = Vec::new();
+    let mut v = factor;
+    while v > 2.0 { factors.push(2.0); v /= 2.0; }
+    while v < 0.5 { factors.push(0.5); v /= 0.5; }
+    factors.push(v);
+    factors.iter().map(|f| format!("atempo={f}")).collect::<Vec<_>>().join(",")
+}
+
+fn save_files(editor: &str, files: &[(&str, &str)], done: String) -> String {
+    let mut out = format!("open \"{editor}\"\nwait 2\n");
+    for (i, (name, code)) in files.iter().enumerate() {
+        if i > 0 { out.push_str("press ctrl+n\nwait 1\n"); }
+        out.push_str(&format!(
+            "paste <<<\n{}\n>>>\npress ctrl+s\nfill \"File name:\" \"{}\"\nclick button \"Save\"\n",
+            code.trim_matches('\n'), name
+        ));
+    }
+    out.push_str(&format!("done {done}\n"));
+    out
+}
+
+/// "run main.py", "run the tests", "check my code with ruff": Terminal commands, confirmed by the usual safety check.
 fn run_script(low: &str) -> Option<String> {
     if has(low, &["run", "execute"]) {
         if let Some(file) = file_named(low, &["py"], false) {
             return Some(terminal_script(
                 &format!("python \"{file}\""),
+                format!("Running {file} in Terminal. Its output will appear there."),
+            ));
+        }
+        if let Some(file) = file_named(low, &["js"], false) {
+            return Some(terminal_script(
+                &format!("node \"{file}\""),
+                format!("Running {file} in Terminal. Its output will appear there."),
+            ));
+        }
+        if let Some(file) = file_named(low, &["java"], false) {
+            let stem = base(&file).trim_end_matches(".java").to_string();
+            return Some(terminal_script(
+                &format!("javac \"{file}\"; java {stem}"),
+                format!("Running {file} in Terminal. Its output will appear there."),
+            ));
+        }
+        if let Some(file) = file_named(low, &["c", "cpp"], false) {
+            let stem = base(&file).rsplit('.').nth(1).unwrap_or("program").to_string();
+            let exe = if stem.is_empty() { "program".to_string() } else { stem };
+            return Some(terminal_script(
+                &format!("gcc \"{file}\" -o {exe}; .\\{exe}"),
                 format!("Running {file} in Terminal. Its output will appear there."),
             ));
         }
@@ -172,6 +235,19 @@ fn run_script(low: &str) -> Option<String> {
                 "Running your tests in Terminal. Their output will appear there.".into(),
             ));
         }
+    }
+    if has(low, &["lint", "flake8", "pylint", "ruff"]) && has(low, &["run", "execute", "check"]) {
+        let (cmd, tool) = if low.contains("flake8") {
+            ("python -m flake8 .", "flake8")
+        } else if low.contains("pylint") {
+            ("python -m pylint .", "pylint")
+        } else {
+            ("python -m ruff check .", "ruff")
+        };
+        return Some(terminal_script(
+            cmd,
+            format!("Checking your code with {tool} in Terminal. Its output will appear there."),
+        ));
     }
     None
 }
@@ -183,6 +259,8 @@ fn video(low: &str) -> Option<String> {
         let converting = has(low, &["convert", "extract"]);
         let target = if low.contains("mp3") {
             Some("mp3")
+        } else if low.contains("wav") {
+            Some("wav")
         } else if low.contains("gif") {
             Some("gif")
         } else if converting {
@@ -195,6 +273,8 @@ fn video(low: &str) -> Option<String> {
             let out = renamed(input, "", target);
             let cmd = if target == "gif" {
                 format!("ffmpeg -i \"{input}\" -vf \"fps=10,scale=480:-1\" \"{out}\"")
+            } else if target == "mp3" || target == "wav" {
+                format!("ffmpeg -i \"{input}\" -vn \"{out}\"")
             } else {
                 format!("ffmpeg -i \"{input}\" \"{out}\"")
             };
@@ -249,6 +329,108 @@ fn video(low: &str) -> Option<String> {
                 ));
             }
         }
+            if has(low, &["thumbnail", "poster frame", "preview image", "still image", "screenshot of"]) {
+                let tokens = time_tokens(low);
+                let mut secs = None;
+                for (i, token) in tokens.iter().enumerate() {
+                    if ["at", "à", "a", "los", "al", "the"].contains(&token.as_str()) {
+                        if let Some(value) = time_at(&tokens, i + 1) {
+                            secs = Some(value);
+                            break;
+                        }
+                    }
+                }
+                let secs = secs.unwrap_or(1.0);
+                let out = renamed(input, "_thumb", "jpg");
+                let cmd = format!("ffmpeg -ss {} -i \"{input}\" -frames:v 1 -q:v 2 \"{out}\"", fmt_secs(secs));
+                return Some(terminal_script(
+                    &cmd,
+                    format!("Extracting a thumbnail from {input} at {} seconds into {out} in Terminal.", fmt_secs(secs)),
+                ));
+            }
+            if has(low, &["speed up", "faster", "make it faster", "2x", "3x", "4x"]) {
+                let factor = if low.contains("4x") { 4.0 } else if low.contains("3x") { 3.0 } else if low.contains("2x") { 2.0 } else { 2.0 };
+                let out = renamed(input, "_fast", ext_of(input));
+                let cmd = format!(
+                    "ffmpeg -i \"{input}\" -filter:v \"setpts=PTS/{factor}\" -filter:a \"{}\" \"{out}\"",
+                    atempo_chain(factor)
+                );
+                return Some(terminal_script(&cmd, format!("Speeding {input} up into {out} in Terminal.")));
+            }
+            if has(low, &["slow down", "slower", "0.5x"]) {
+                let factor = if low.contains("0.25") { 0.25 } else { 0.5 };
+                let out = renamed(input, "_slow", ext_of(input));
+                let cmd = format!(
+                    "ffmpeg -i \"{input}\" -filter:v \"setpts=PTS/{}\" -filter:a \"{}\" \"{out}\"",
+                    1.0 / factor,
+                    atempo_chain(factor)
+                );
+                return Some(terminal_script(&cmd, format!("Slowing {input} down into {out} in Terminal.")));
+            }
+            if word_in(low, "rotate") || has(low, &["flip upside"]) {
+                let expr = if low.contains("270") {
+                    "transpose=2"
+                } else if low.contains("180") {
+                    "transpose=1,transpose=1"
+                } else {
+                    "transpose=1"
+                };
+                let out = renamed(input, "_rotated", ext_of(input));
+                let cmd = format!("ffmpeg -i \"{input}\" -vf \"{expr}\" -c:a copy \"{out}\"");
+                return Some(terminal_script(&cmd, format!("Rotating {input} into {out} in Terminal.")));
+            }
+            if word_in(low, "crop") {
+                let tokens = time_tokens(low);
+                let expr = if low.contains("square") {
+                    Some("crop=min(iw\\,ih):min(iw\\,ih)".to_string())
+                } else {
+                    tokens.iter().find_map(|t| {
+                        let (w, h) = t.split_once('x')?;
+                        if w.parse::<i64>().is_ok() && h.parse::<i64>().is_ok() {
+                            Some(format!("crop={w}:{h}"))
+                        } else {
+                            None
+                        }
+                    })
+                };
+                if let Some(expr) = expr {
+                    let out = renamed(input, "_cropped", ext_of(input));
+                    let cmd = format!("ffmpeg -i \"{input}\" -vf \"{expr}\" -c:a copy \"{out}\"");
+                    return Some(terminal_script(&cmd, format!("Cropping {input} into {out} in Terminal.")));
+                }
+            }
+            if has(low, &["subtitle", "subtitles", "captions"]) {
+                if let Some(sub) = file_named(low, &["srt"], false) {
+                    if sub != *input {
+                        let out = renamed(input, "_subtitled", "mp4");
+                        let cmd = format!("ffmpeg -i \"{input}\" -i \"{sub}\" -c copy -c:s mov_text \"{out}\"");
+                        return Some(terminal_script(
+                            &cmd,
+                            format!("Adding subtitles from {sub} to {input} as {out} in Terminal."),
+                        ));
+                    }
+                }
+            }
+            if has(low, &["join", "merge", "concat"]) {
+                if let Some(other) = second_named(low, input, &["mp4", "mov", "mkv", "avi", "webm", "m4v"]) {
+                    let out = renamed(input, "_joined", ext_of(input));
+                    let cmd = format!(
+                        "ffmpeg -i \"{input}\" -i \"{other}\" -filter_complex \"[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[v][a]\" -map \"[v]\" -map \"[a]\" \"{out}\""
+                    );
+                    return Some(terminal_script(
+                        &cmd,
+                        format!("Joining {input} and {other} into {out} in Terminal."),
+                    ));
+                }
+            }
+            if has(low, &["louder", "boost the volume", "boost volume", "normalize the audio", "normalize audio"]) {
+                let out = renamed(input, "_loud", ext_of(input));
+                let cmd = format!("ffmpeg -i \"{input}\" -af loudnorm -c:v copy \"{out}\"");
+                return Some(terminal_script(
+                    &cmd,
+                    format!("Making the audio in {input} louder as {out} in Terminal."),
+                ));
+            }
             let height = [("1080p", 1080), ("720p", 720), ("480p", 480)]
                 .iter()
                 .find(|(label, _)| low.contains(label))
@@ -354,8 +536,8 @@ fn run_hint(lang: Lang, file: &str) -> String {
         Lang::Python => format!("run it with: python {file}"),
         Lang::JavaScript => format!("run it with: node {file}"),
         Lang::Html => format!("open {file} in your browser to see it"),
-        Lang::Java => format!("run it with: javac {file} && java {}", file.trim_end_matches(".java")),
-        Lang::C => format!("compile and run it from Terminal with: gcc {file} -o program && program"),
+        Lang::Java => format!("run it with: javac {file}; java {}", file.trim_end_matches(".java")),
+        Lang::C => format!("compile and run it from Terminal with: gcc {file} -o program; .\\program"),
     }
 }
 
@@ -374,6 +556,20 @@ fn template(lang: Lang, low: &str, text: &str) -> Option<(String, String)> {
                 Some((
                     "bubble_sort".into(),
                     "numbers = [5, 2, 9, 1, 7]\nfor i in range(len(numbers)):\n    for j in range(len(numbers) - i - 1):\n        if numbers[j] > numbers[j + 1]:\n            numbers[j], numbers[j + 1] = numbers[j + 1], numbers[j]\nprint(numbers)\n".into(),
+                ))
+            } else if low.contains("merge sort") {
+                Some((
+                    "merge_sort".into(),
+                    code(
+                        "def merge_sort(values):\n    if len(values) <= 1:\n        return values\n    mid = len(values) // 2\n    left, right = merge_sort(values[:mid]), merge_sort(values[mid:])\n    merged = []\n    i = j = 0\n    while i < len(left) and j < len(right):\n        if left[i] <= right[j]:\n            merged.append(left[i])\n            i += 1\n        else:\n            merged.append(right[j])\n            j += 1\n    return merged + left[i:] + right[j:]\n\n\nprint(merge_sort([5, 2, 9, 1, 7]))\n",
+                    )
+                ))
+            } else if low.contains("quick sort") || low.contains("quicksort") {
+                Some((
+                    "quick_sort".into(),
+                    code(
+                        "def quick_sort(values):\n    if len(values) <= 1:\n        return values\n    pivot = values[len(values) // 2]\n    return (\n        quick_sort([x for x in values if x < pivot])\n        + [x for x in values if x == pivot]\n        + quick_sort([x for x in values if x > pivot])\n    )\n\n\nprint(quick_sort([5, 2, 9, 1, 7]))\n",
+                    )
                 ))
             } else if low.contains("sort") {
                 Some((
@@ -430,6 +626,11 @@ fn template(lang: Lang, low: &str, text: &str) -> Option<(String, String)> {
                     code(&format!(
                         "text = \"{sample}\"\ncount = sum(1 for c in text.lower() if c in \"aeiou\")\nprint(count)\n"
                     )),
+                ))
+            } else if has(low, &["frequenc", "count each", "occurrences", "most common"]) && !low.contains("character") {
+                Some((
+                    "word_frequency".into(),
+                    code(&format!("from collections import Counter\n\ntext = \"{sample}\"\nprint(Counter(text.split()))\n")),
                 ))
             } else if low.contains("word") && low.contains("count") {
                 Some((
@@ -527,6 +728,58 @@ fn template(lang: Lang, low: &str, text: &str) -> Option<(String, String)> {
                     "text_file".into(),
                     "with open(\"example.txt\", \"w\") as f:\n    f.write(\"Hello from Python\\n\")\n\nwith open(\"example.txt\") as f:\n    print(f.read())\n".into(),
                 ))
+            } else if low.contains("binary search") {
+                Some((
+                    "binary_search".into(),
+                    code(
+                        "def binary_search(values, target):\n    lo, hi = 0, len(values) - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if values[mid] == target:\n            return mid\n        if values[mid] < target:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return -1\n\n\nnumbers = [1, 3, 5, 7, 9, 11]\nprint(binary_search(numbers, 7))\n",
+                    )
+                ))
+            } else if low.contains("linked list") {
+                Some((
+                    "linked_list".into(),
+                    code(
+                        "class Node:\n    def __init__(self, value, next_node=None):\n        self.value = value\n        self.next = next_node\n\n\nhead = Node(1, Node(2, Node(3)))\ncurrent = head\nwhile current is not None:\n    print(current.value)\n    current = current.next\n",
+                    )
+                ))
+            } else if word_in(low, "stack") {
+                Some((
+                    "stack".into(),
+                    code("stack = []\nstack.append(1)\nstack.append(2)\nprint(stack.pop())\nprint(stack)\n"),
+                ))
+            } else if word_in(low, "queue") {
+                Some((
+                    "queue".into(),
+                    code("from collections import deque\n\nqueue = deque([1, 2, 3])\nprint(queue.popleft())\nprint(list(queue))\n"),
+                ))
+            } else if low.contains("json") {
+                Some((
+                    "json_example".into(),
+                    code(
+                        "import json\n\nperson = {\"name\": \"Asha\", \"age\": 20}\ntext = json.dumps(person)\nprint(text)\nprint(json.loads(text)[\"name\"])\n",
+                    )
+                ))
+            } else if has(low, &["api", "urllib", "http request", "fetch a", "fetch the", "fetch data"]) {
+                Some((
+                    "fetch_url".into(),
+                    code(
+                        "from urllib.request import urlopen\n\ntry:\n    with urlopen(\"https://example.com\", timeout=10) as response:\n        print(response.status)\nexcept OSError as error:\n    print(\"Could not fetch:\", error)\n",
+                    )
+                ))
+            } else if has(low, &["sqlite", "database"]) {
+                Some((
+                    "database".into(),
+                    code(
+                        "import sqlite3\n\nconnection = sqlite3.connect(\":memory:\")\nconnection.execute(\"CREATE TABLE people (name TEXT, age INTEGER)\")\nconnection.execute(\"INSERT INTO people VALUES (?, ?)\", (\"Asha\", 20))\nfor row in connection.execute(\"SELECT name, age FROM people\"):\n    print(row)\nconnection.close()\n",
+                    )
+                ))
+            } else if low.contains("oop") || low.contains("object-oriented") || low.contains("object oriented") || (low.contains("class") && has(low, &["python", "object", "oop"])) {
+                Some((
+                    "person_class".into(),
+                    code(
+                        "class Person:\n    def __init__(self, name, age):\n        self.name = name\n        self.age = age\n\n    def describe(self):\n        return f\"{self.name} is {self.age}\"\n\n\nperson = Person(\"Asha\", 20)\nprint(person.describe())\n",
+                    )
+                ))
             } else {
                 None
             }
@@ -555,26 +808,92 @@ fn template(lang: Lang, low: &str, text: &str) -> Option<(String, String)> {
                     )
                     .replace("__N__", &number.to_string()),
                 ))
+            } else if low.contains("fibonacci") {
+                Some((
+                    "fibonacci".into(),
+                    code(
+                        "const fib = [0, 1];\nfor (let i = 2; i < __N__; i++) fib.push(fib[i - 1] + fib[i - 2]);\nconsole.log(fib.slice(0, __N__));\n",
+                    )
+                    .replace("__N__", &number.max(2).to_string()),
+                ))
+            } else if low.contains("prime") {
+                Some((
+                    "prime".into(),
+                    code(
+                        "function isPrime(n) {\n  if (n < 2) return false;\n  for (let i = 2; i * i <= n; i++) if (n % i === 0) return false;\n  return true;\n}\n\nconsole.log(__N__, isPrime(__N__));\n",
+                    )
+                    .replace("__N__", &number.to_string()),
+                ))
+            } else if low.contains("palindrome") {
+                Some((
+                    "palindrome".into(),
+                    code(&format!("const text = \"{sample}\";\nconsole.log(text === text.split(\"\").reverse().join(\"\"));\n")),
+                ))
+            } else if has(low, &["map", "filter", "reduce"]) {
+                Some((
+                    "array_methods".into(),
+                    code(
+                        "const numbers = [1, 2, 3, 4, 5, 6];\nconsole.log(numbers.map((n) => n * 2));\nconsole.log(numbers.filter((n) => n % 2 === 0));\nconsole.log(numbers.reduce((sum, n) => sum + n, 0));\n",
+                    )
+                ))
+            } else if has(low, &["fetch", "api"]) {
+                Some((
+                    "fetch_api".into(),
+                    code(
+                        "async function load() {\n  try {\n    const response = await fetch(\"https://example.com\");\n    console.log(\"Status:\", response.status);\n  } catch (error) {\n    console.log(\"Could not fetch:\", error.message);\n  }\n}\n\nload();\n",
+                    )
+                ))
+            } else if low.contains("class") {
+                Some((
+                    "person_class".into(),
+                    code(
+                        "class Person {\n  constructor(name, age) {\n    this.name = name;\n    this.age = age;\n  }\n  describe() {\n    return `${this.name} is ${this.age}`;\n  }\n}\n\nconsole.log(new Person(\"Asha\", 20).describe());\n",
+                    )
+                ))
             } else {
                 None
             }
         }
         Lang::Html => {
             let title = quoted(text).unwrap_or_else(|| "My Page".into()).replace('"', "'");
-            if low.contains("hello world") {
+            let page = |body: &str| {
+                code(&format!(
+                    "<!DOCTYPE html>
+<html lang=\"en\">
+<head>
+  <meta charset=\"utf-8\">
+  <title>{title}</title>
+  <style>body {{ font-family: sans-serif; margin: 2rem; }}</style>
+</head>
+<body>
+{body}
+</body>
+</html>
+"
+                ))
+            };
+            if has(low, &["form", "login", "sign up", "signup", "contact"]) {
                 Some((
                     "index".into(),
-                    code(&format!(
-                        "<!DOCTYPE html>\n<html>\n<head><title>{title}</title></head>\n<body>\n  <h1>{message}</h1>\n</body>\n</html>\n"
-                    )),
+                    page("  <h1>Sign up</h1>
+  <form>
+    <label>Name <input name=\"name\" required></label><br>
+    <label>Email <input name=\"email\" type=\"email\" required></label><br>
+    <button type=\"submit\">Send</button>
+  </form>"),
+                ))
+            } else if low.contains("table") {
+                Some((
+                    "index".into(),
+                    page("  <h1>Table</h1>
+  <table border=\"1\">
+    <tr><th>Name</th><th>Age</th></tr>
+    <tr><td>Asha</td><td>20</td></tr>
+  </table>"),
                 ))
             } else {
-                Some((
-                    "index".into(),
-                    code(&format!(
-                        "<!DOCTYPE html>\n<html>\n<head><title>{title}</title></head>\n<body>\n  <h1>{message}</h1>\n</body>\n</html>\n"
-                    )),
-                ))
+                Some(("index".into(), page(&format!("  <h1>{message}</h1>
+  <p>Welcome to my page.</p>"))))
             }
         }
         Lang::Java => {
@@ -583,6 +902,36 @@ fn template(lang: Lang, low: &str, text: &str) -> Option<(String, String)> {
                     "Main".into(),
                     code(&format!(
                         "public class Main {{\n    public static void main(String[] args) {{\n        System.out.println(\"{message}\");\n    }}\n}}\n"
+                    )),
+                ))
+            } else if low.contains("factorial") {
+                Some((
+                    "Main".into(),
+                    code(
+                        "public class Main {\n    static long factorial(int n) {\n        return n <= 1 ? 1 : n * factorial(n - 1);\n    }\n\n    public static void main(String[] args) {\n        System.out.println(factorial(__N__));\n    }\n}\n",
+                    )
+                    .replace("__N__", &number.to_string()),
+                ))
+            } else if low.contains("fibonacci") {
+                Some((
+                    "Main".into(),
+                    code(
+                        "public class Main {\n    public static void main(String[] args) {\n        long a = 0, b = 1;\n        for (int i = 0; i < __N__; i++) {\n            System.out.print(a + \" \");\n            long next = a + b;\n            a = b;\n            b = next;\n        }\n        System.out.println();\n    }\n}\n",
+                    )
+                    .replace("__N__", &number.max(1).to_string()),
+                ))
+            } else if low.contains("sort") {
+                Some((
+                    "Main".into(),
+                    code(
+                        "import java.util.Arrays;\n\npublic class Main {\n    public static void main(String[] args) {\n        int[] numbers = {5, 2, 9, 1, 7};\n        Arrays.sort(numbers);\n        System.out.println(Arrays.toString(numbers));\n    }\n}\n",
+                    )
+                ))
+            } else if low.contains("reverse") {
+                Some((
+                    "Main".into(),
+                    code(&format!(
+                        "public class Main {{\n    public static void main(String[] args) {{\n        String text = \"{sample}\";\n        System.out.println(new StringBuilder(text).reverse());\n    }}\n}}\n"
                     )),
                 ))
             } else {
@@ -596,6 +945,29 @@ fn template(lang: Lang, low: &str, text: &str) -> Option<(String, String)> {
                     code(&format!(
                         "#include <stdio.h>\n\nint main(void) {{\n    printf(\"{message}\\n\");\n    return 0;\n}}\n"
                     )),
+                ))
+            } else if low.contains("factorial") {
+                Some((
+                    "main".into(),
+                    code(
+                        "#include <stdio.h>\n\nlong factorial(int n) {\n    return n <= 1 ? 1 : n * factorial(n - 1);\n}\n\nint main(void) {\n    printf(\"%ld\\n\", factorial(__N__));\n    return 0;\n}\n",
+                    )
+                    .replace("__N__", &number.to_string()),
+                ))
+            } else if low.contains("fibonacci") {
+                Some((
+                    "main".into(),
+                    code(
+                        "#include <stdio.h>\n\nint main(void) {\n    long a = 0, b = 1;\n    for (int i = 0; i < __N__; i++) {\n        printf(\"%ld \", a);\n        long next = a + b;\n        a = b;\n        b = next;\n    }\n    printf(\"\\n\");\n    return 0;\n}\n",
+                    )
+                    .replace("__N__", &number.max(1).to_string()),
+                ))
+            } else if low.contains("sort") {
+                Some((
+                    "main".into(),
+                    code(
+                        "#include <stdio.h>\n\nint main(void) {\n    int numbers[] = {5, 2, 9, 1, 7};\n    int n = 5;\n    for (int i = 0; i < n; i++)\n        for (int j = 0; j + 1 < n - i; j++)\n            if (numbers[j] > numbers[j + 1]) {\n                int tmp = numbers[j];\n                numbers[j] = numbers[j + 1];\n                numbers[j + 1] = tmp;\n            }\n    for (int i = 0; i < n; i++) printf(\"%d \", numbers[i]);\n    printf(\"\\n\");\n    return 0;\n}\n",
+                    )
                 ))
             } else {
                 None
@@ -640,9 +1012,67 @@ fn scaffold(lang: Lang, text: &str) -> (String, String) {
     }
 }
 
-fn coding(text: &str, low: &str) -> Option<String> {
+/// A small multi-file project (app module + entry point, or a webpage with its CSS and JS),
+/// saved file by file in the editor the same way single files are.
+fn project(low: &str, text: &str) -> Option<String> {
     if word_in(low, "fix") || word_in(low, "debug") {
-        return None; // fixing unseen code by guessing would be worse than saying so
+        return None;
+    }
+    let verb = has(low, &["create", "build", "make", "generate", "write", "new", "start", "scaffold"]);
+    let project_word = low.split(|c: char| !c.is_alphanumeric()).any(|w| w == "project" || w == "projects");
+    let wants = verb
+        && (project_word
+            || low.contains("scaffold")
+            || low.contains("web app")
+            || (word_in(low, "app") && has(low, &["python", "javascript"])));
+    if !wants {
+        return None;
+    }
+    let editor = if low.contains("notepad") { "notepad" } else { "VS Code" };
+    let task: String = text.split_whitespace().collect::<Vec<_>>().join(" ").chars().filter(|c| *c != '"' && *c != '`').take(70).collect();
+    match lang_of(low) {
+        Lang::Python => {
+            let app = "# Small helpers for this project.\n\ndef greet(name=\"world\"):\n    return f\"Hello, {name}!\"\n\n\ndef add(a, b):\n    return a + b\n";
+            let main = format!(
+                "# {task}\n\"\"\"Run with: python main.py\"\"\"\n\nfrom app import add, greet\n\n\ndef main():\n    print(greet())\n    print(\"2 + 3 =\", add(2, 3))\n\n\nif __name__ == \"__main__\":\n    main()\n"
+            );
+            Some(save_files(
+                editor,
+                &[("app.py", app), ("main.py", &main)],
+                "Done — I wrote app.py and main.py in VS Code and saved it. To try it: run it with: python main.py.".replace("VS Code", editor),
+            ))
+        }
+        Lang::Html => {
+            let title = quoted(text).unwrap_or_else(|| "My Page".into()).replace('"', "'");
+            let index = format!(
+                "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <title>{title}</title>\n  <link rel=\"stylesheet\" href=\"style.css\">\n</head>\n<body>\n  <h1>{title}</h1>\n  <p id=\"msg\">Hello from your new project.</p>\n  <script src=\"script.js\"></script>\n</body>\n</html>\n"
+            );
+            let css = "body { font-family: sans-serif; margin: 2rem; }\nh1 { color: #2563eb; }\n";
+            let js = "document.addEventListener(\"DOMContentLoaded\", () => {\n  const msg = document.getElementById(\"msg\");\n  if (msg) msg.textContent = \"Hello from script.js!\";\n});\n";
+            Some(save_files(
+                editor,
+                &[("index.html", &index), ("style.css", css), ("script.js", js)],
+                format!("Done — I wrote index.html, style.css and script.js in {editor} and saved it. To try it: open index.html in your browser to see it."),
+            ))
+        }
+        Lang::JavaScript => {
+            let util = "function greet(name) {\n  return \"Hello, \" + (name || \"world\") + \"!\";\n}\n\nfunction add(a, b) {\n  return a + b;\n}\n\nmodule.exports = { greet, add };\n";
+            let main = format!(
+                "// {task}\nconst {{ greet, add }} = require(\"./util\");\n\nconsole.log(greet());\nconsole.log(\"2 + 3 =\", add(2, 3));\n"
+            );
+            Some(save_files(
+                editor,
+                &[("util.js", util), ("main.js", &main)],
+                format!("Done — I wrote util.js and main.js in {editor} and saved it. To try it: run it with: node main.js."),
+            ))
+        }
+        _ => None,
+    }
+}
+
+fn coding(text: &str, low: &str) -> Option<String> {
+    if word_in(low, "fix") || word_in(low, "debug") || has(low, &["tests for", "test my code", "pytest for", "unit tests for"]) {
+        return None; // fixing or testing unseen code by guessing would be worse than saying so
     }
     let verb = has(low, &["write", "create", "make", "build", "generate", "develop"]);
     let context = has(
@@ -670,7 +1100,7 @@ fn coding(text: &str, low: &str) -> Option<String> {
 /// A ready-made script for this request, if it is one of the jobs above; otherwise None.
 pub fn reply(text: &str) -> Option<String> {
     let low = text.to_lowercase();
-    run_script(&low).or_else(|| video(&low)).or_else(|| coding(text, &low))
+    run_script(&low).or_else(|| video(&low)).or_else(|| project(&low, text)).or_else(|| coding(text, &low))
 }
 
 #[cfg(test)]
@@ -719,5 +1149,39 @@ mod tests {
         let edit = reply("edit my video").unwrap();
         assert!(edit.starts_with("open \"Clipchamp\""), "{edit}");
         assert!(reply("run main.py").unwrap().contains("python \\\"main.py\\\"") || reply("run main.py").unwrap().contains("python \"main.py\""));
+    }
+
+    #[test]
+    fn it_builds_small_projects_and_better_templates() {
+        let project = reply("create a python project").unwrap();
+        assert!(project.contains("app.py"), "{project}");
+        assert!(project.contains("main.py"), "{project}");
+        assert!(project.contains("from app import"), "{project}");
+        assert!(project.contains("press ctrl+n"), "{project}");
+        let site = reply("build a website project").unwrap();
+        assert!(site.contains("style.css") && site.contains("script.js"), "{site}");
+        assert!(reply("write a merge sort in python").unwrap().contains("def merge_sort"));
+        assert!(reply("write a binary search in python").unwrap().contains("def binary_search"));
+        assert!(reply("write python code to use sqlite database").unwrap().contains("sqlite3"));
+        assert!(reply("write a python class for a person").unwrap().contains("class Person"));
+        assert!(reply("write a factorial program in java").unwrap().contains("factorial"));
+        assert!(reply("write a sort program in c").unwrap().contains("numbers[j] > numbers[j + 1]"));
+        assert!(reply("create a login form html page").unwrap().contains("<form>"));
+        assert_eq!(reply("write unit tests for my code"), None);
+    }
+
+    #[test]
+    fn it_runs_and_edits_more_things() {
+        assert!(reply("run app.js").unwrap().contains("node") && reply("run app.js").unwrap().contains("app.js"));
+        assert!(reply("check my python code with ruff").unwrap().contains("ruff check"));
+        assert!(reply("make a thumbnail of video.mp4 at 5 seconds").unwrap().contains("_thumb.jpg"));
+        assert!(reply("speed up clip.mp4 2x").unwrap().contains("atempo=2"));
+        assert!(reply("slow down clip.mp4").unwrap().contains("_slow"));
+        assert!(reply("rotate video.mp4 90 degrees").unwrap().contains("transpose=1"));
+        assert!(reply("crop video.mp4 square").unwrap().contains("crop="));
+        assert!(reply("add subtitles from subs.srt to movie.mp4").unwrap().contains("mov_text"));
+        assert!(reply("join first.mp4 and second.mp4").unwrap().contains("concat=n=2"));
+        assert!(reply("make the audio louder in song.mp4").unwrap().contains("loudnorm"));
+        assert!(reply("convert voice.mp4 to wav").unwrap().contains("-vn"));
     }
 }

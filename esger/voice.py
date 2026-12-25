@@ -150,6 +150,29 @@ _SCRIPTS = [
 ]
 
 
+# Language code -> Windows language ids, so a Spanish reply gets a Spanish voice when Windows
+# has one. Hinglish is written in Latin letters, so an English voice reads it best.
+_LANGUAGES = {
+    "en": ("409", "809"),
+    "hinglish": ("409", "809"),
+    "es": ("40a", "c0a", "80a", "140a", "180a", "1c0a", "200a", "240a", "280a", "2c0a", "300a", "340a"),
+    "fr": ("40c", "80c", "c0c", "140c", "180c", "1c0c", "200c", "240c", "280c", "2c0c", "300c", "340c"),
+    "de": ("407", "807", "c07", "1407"),
+    "pt": ("416", "816"),
+    "it": ("410", "810"),
+    "hi": ("439", "44e"),
+    "ar": ("401", "c01", "1001", "1401", "2001", "2801", "2c01", "3001", "3401", "3801", "3c01", "4001"),
+    "ru": ("419",),
+    "ja": ("411",),
+    "ko": ("412",),
+    "zh": ("804", "404", "7c04", "1004", "1404", "1804"),
+    "bn": ("445", "845"),
+    "ta": ("449",),
+    "te": ("44a",),
+}
+_LATIN = {"en", "hinglish", "es", "fr", "de", "pt", "it"}
+
+
 class Speaker:
     """Reads text aloud with the voices built into Windows. Works offline."""
 
@@ -158,13 +181,26 @@ class Speaker:
     def __init__(self) -> None:
         self.speaking = False
         self._jobs: queue.Queue[str] = queue.Queue()
+        self._langs: queue.Queue[str] = queue.Queue()
         self._hush = threading.Event()
         threading.Thread(target=self._run, name="speaker", daemon=True).start()
 
-    def say(self, text: str) -> None:
+    def say(self, text: str, language: str = "") -> None:
         self._hush.clear()  # a new message is meant to be heard, even after an earlier hush
         self.speaking = True
+        if not hasattr(self, "_langs"):
+            self._langs = queue.Queue()
+        self._langs.put(language or "")
         self._jobs.put(text)
+
+    def _next_language(self) -> str:
+        langs = getattr(self, "_langs", None)
+        if langs is None:
+            return ""
+        try:
+            return langs.get_nowait()
+        except queue.Empty:
+            return ""
 
     def hush(self) -> None:
         """Stop the current message and drop anything queued, so stale replies never speak late."""
@@ -174,6 +210,13 @@ class Speaker:
                 self._jobs.get_nowait()
             except queue.Empty:
                 break
+        langs = getattr(self, "_langs", None)
+        if langs is not None:
+            while True:
+                try:
+                    langs.get_nowait()
+                except queue.Empty:
+                    break
         self.speaking = False
 
     def _run(self) -> None:
@@ -184,19 +227,26 @@ class Speaker:
         voice = None
         while True:
             text = self._jobs.get()
+            language = self._next_language()
             try:
                 if self._hush.is_set():
                     continue  # hushed after being picked up, but before it started: don't say it
                 if voice is None:
                     voice = comtypes.client.CreateObject("SAPI.SpVoice", dynamic=True)
                     usual = voice.Voice
-                languages = next((ids for pattern, ids in _SCRIPTS if pattern.search(text)), None)
+                languages = _LANGUAGES.get(language) or next(
+                    (ids for pattern, ids in _SCRIPTS if pattern.search(text)), None
+                )
                 chosen = usual
                 if languages:
                     found = [v for i in languages if (v := voice.GetVoices(f"Language={i}")).Count]
                     if not found:
-                        continue  # no installed voice can read this script
-                    chosen = found[0].Item(0)
+                        if language and language not in _LATIN:
+                            continue  # no installed voice can read this script
+                        if not language:
+                            continue  # no installed voice can read this script
+                    else:
+                        chosen = found[0].Item(0)
                 voice.Voice = chosen
                 voice.Speak(text, self._ASYNC)
                 while not voice.WaitUntilDone(40):

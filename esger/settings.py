@@ -75,6 +75,7 @@ class Settings:
     review_seconds: int = 4
     speak: bool = True
     start_with_windows: bool = False
+    language: str = "auto"  # "auto" replies in the language the user is speaking/typing
 
     @property
     def key(self) -> str:
@@ -116,4 +117,10 @@ class Settings:
             # Claude/Gemini/OpenAI/a local server (perhaps with no key); migrating here means the
             # app starts working instead of asking for a key for a model it no longer offers.
             settings.provider = "esger2"
+        try:
+            from .i18n import language_code
+
+            settings.language = language_code(settings.language, "auto")
+        except Exception:
+            settings.language = "auto"
         return settings
