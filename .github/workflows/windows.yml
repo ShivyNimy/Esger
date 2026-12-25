@@ -74,8 +74,8 @@ jobs:
       - name: Use the built app
         shell: bash
         env:
-          ESGER_EXE: dist\Esger\Esger.exe
-        run: du -sh dist/Esger; python -m pytest -v -rA -s tests/test_windows_app.py 2>&1 | tee pytest.log; exit ${PIPESTATUS[0]}
+          ESGER_EXE: dist\Esger.exe
+        run: du -sh dist/Esger.exe; python -m pytest -v -rA -s tests/test_windows_app.py 2>&1 | tee pytest.log; exit ${PIPESTATUS[0]}
       - name: Report
         if: always()
         shell: bash
@@ -83,7 +83,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: Esger-for-Windows
-          path: dist/Esger/
+          path: dist/Esger.exe
 
   # A small open model does real tasks. Slow on a processor, so only when the commit message asks for it.
   real-model:

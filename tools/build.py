@@ -1,4 +1,4 @@
-"""Builds dist/Esger/Esger.exe, which runs on PCs without Python:
+"""Builds dist/Esger.exe, a single file that runs on PCs without Python:
 
 pip install -e . pyinstaller
 python tools/build.py
@@ -53,6 +53,7 @@ def main() -> None:
         [
             str(BUILD / "start.py"),
             "--name=Esger",
+            "--onefile",  # one Esger.exe to download and run, no folder of support files
             "--windowed",
             "--noconfirm",
             f"--icon={BUILD / 'esger.ico'}",

@@ -13,7 +13,7 @@ pip install -e . pyinstaller
 python tools\build.py
 ```
 
-That produces `dist\Esger\Esger.exe`. Copy the `dist\Esger` folder anywhere and run it.
+That produces a single `dist\Esger.exe`. Copy it anywhere and double-click to run it (it unpacks its support files to a temp folder on each start, so first launch is a little slower).
 
 **Option B — run from source.** Install Python 3.12 (from python.org, tick *“Add python.exe to PATH”*), then:
 
