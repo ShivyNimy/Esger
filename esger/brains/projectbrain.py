@@ -1,7 +1,8 @@
 """Project-aware front end for Esger-2.5.
 
-Requests that need the real files (list/read/search a project, summarize code, create or
-change a file, run its tests or linter, open it in VS Code) are handled here with the
+Requests that need the real files (list/read/search a project, find where a symbol is
+defined, summarize code, create or change a file, restore its Esger backup, run its tests
+or linter and diagnose failures, open it in VS Code) are handled here with the
 deterministic tools in ``esger.project``, driven through the executor's ``project*`` verbs.
 Everything else goes to Esger-2.5 unchanged. No other model is involved either way.
 """
@@ -63,7 +64,7 @@ class ProjectBrain:
             intent = project.parse_intent(asked, self._last_path, self._last_file)
             if intent is not None:
                 self._pending = intent
-                if intent.kind in ("list", "search", "run", "open"):
+                if intent.kind in ("list", "search", "find", "run", "open"):
                     self._last_path = intent.path
                 else:
                     self._last_file = intent.path
@@ -79,7 +80,7 @@ class ProjectBrain:
             return f'projectlist "{path}"\n'
         if intent.kind in ("read", "summarize"):
             return f'projectread "{path}"\n'
-        if intent.kind == "search":
+        if intent.kind in ("search", "find"):
             return f'projectsearch "{path}" "{_q(intent.needle)}"\n'
         if intent.kind == "write":
             mode = " append" if intent.mode == "append" else ""
@@ -87,11 +88,26 @@ class ProjectBrain:
             return f'projectwrite "{path}"{mode} <<<\n{body}\n>>>\n'
         if intent.kind == "replace":
             return f'projectreplace "{path}" "{_q(intent.old)}" "{_q(intent.new)}"\n'
+        if intent.kind == "restore":
+            return f'projectrestore "{path}"\n'
         if intent.kind == "run":
             return f'projectrun "{path}" "{_q(intent.arg)}"\n'
         if intent.kind == "open":
             return f'projectopen "{path}" {intent.arg}\n'
         return "done I couldn't finish that.\n"
+
+    @staticmethod
+    def _verify_hint(lines: list[str], path: str) -> list[str]:
+        """Insert a 'run the tests' hint before the done line when the project has tests."""
+        try:
+            detected = project.detect_project(Path(path).parent)
+        except OSError:
+            return lines
+        if not detected.get("test_argv"):
+            return lines
+        label = detected.get("test_label") or "the tests"
+        hint = f"say You can verify it by asking me to run the tests ({label})."
+        return [*lines[:-1], hint, lines[-1]] if lines else [hint]
 
     def _finish(self, news: str) -> str | None:
         intent = self._pending
@@ -141,6 +157,25 @@ class ProjectBrain:
                 ]
             )
 
+        if intent.kind == "find":
+            match = re.search(r"PROJECT_SEARCH (\d+)\n(.*)", news, re.S)
+            if not match:
+                return None
+            hits = match.group(2).strip().splitlines()
+            is_definition = re.compile(
+                rf"\b(?:def|class|function|fn|func|const|let|var|type|interface|struct|enum)\s+{re.escape(intent.needle)}\b"
+            )
+            defined = [hit for hit in hits if is_definition.search(hit)]
+            used = [hit for hit in hits if hit not in defined]
+            parts = []
+            if defined:
+                parts.append("Defined in " + " · ".join(defined[:3]) + ".")
+            if used:
+                parts.append("Also used in " + " · ".join(used[:5]) + ".")
+            lines = [f"say {_one_line(' '.join(parts))}"] if parts else [f"say No matches for {intent.needle}."]
+            lines.append(f"done Done — I found {match.group(1)} matches for “{intent.needle}” in {path}.")
+            return end(lines)
+
         if intent.kind == "write":
             match = re.search(r"PROJECT_WROTE (\d+)(?:\s+(\S+))?", news)
             if not match:
@@ -149,7 +184,7 @@ class ProjectBrain:
             if match.group(2):
                 lines.append(f"say I saved a backup of the previous version as {match.group(2)}.")
             lines.append(f"done Done — I wrote {name} ({match.group(1)} bytes).")
-            return end(lines)
+            return end(self._verify_hint(lines, path))
 
         if intent.kind == "replace":
             match = re.search(r"PROJECT_REPLACED (\d+)(?:\s+(\S+))?", news)
@@ -159,6 +194,17 @@ class ProjectBrain:
             if match.group(2):
                 lines.append(f"say I saved a backup of the previous version as {match.group(2)}.")
             lines.append(f"done Done — I replaced {match.group(1)} places in {name}.")
+            return end(self._verify_hint(lines, path))
+
+        if intent.kind == "restore":
+            match = re.search(r"PROJECT_RESTORED (\d+)(?:\s+(\S+))?(?:\s+(\S+))?", news)
+            if not match:
+                return None
+            lines = []
+            if match.group(3):
+                lines.append(f"say I kept the version you had as {match.group(3)}.")
+            backup = match.group(2) or f"{name}.esger.bak"
+            lines.append(f"done Done — I restored {name} from {backup}.")
             return end(lines)
 
         if intent.kind == "run":
@@ -168,6 +214,10 @@ class ProjectBrain:
             passed = match.group(1) == "ok"
             tail = " · ".join(match.group(4).strip().splitlines()[-12:])
             lines = [f"say {_one_line(tail, 1200)}"] if tail else []
+            if not passed:
+                diagnosis = project.diagnose_output(match.group(4), Path(path))
+                if diagnosis:
+                    lines.append(f"say Diagnosis: {_one_line(' · '.join(diagnosis), 1300)}")
             if intent.arg.startswith("lint:"):
                 tool = intent.arg.split(":", 1)[1] or "ruff"
                 lines.append(

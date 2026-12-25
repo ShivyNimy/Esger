@@ -10,6 +10,7 @@ module does not understand fall through to Esger-2.5 exactly as before.
 from __future__ import annotations
 
 import ast
+import difflib
 import json
 import re
 import shutil
@@ -116,7 +117,7 @@ class ProjectError(Exception):
 
 @dataclass(slots=True)
 class Intent:
-    kind: str  # list, read, summarize, search, write, replace, run, open
+    kind: str  # list, read, summarize, search, find, write, replace, restore, run, open
     path: str = ""  # folder for list/search/run/open, file for read/write/replace
     needle: str = ""
     old: str = ""
@@ -445,6 +446,57 @@ def replace_in_file(path: Path, old: str, new: str) -> tuple[int, str]:
     return count, backup
 
 
+def restore_backup(path: Path) -> tuple[int, str, str]:
+    """Restore `path` from its `.esger.bak`, keeping the current version as `.esger.undo`.
+
+    Returns (bytes, backup name, undo name). This makes an Esger edit reversible even after
+    the fact: undoing an edit never throws the pre-restore version away.
+    """
+    _check_writable(path)
+    backup = path.with_name(path.name + ".esger.bak")
+    if not backup.is_file():
+        raise ProjectError(f"No Esger backup was found for {path.name}")
+    undo_name = ""
+    try:
+        if path.exists():
+            undo = path.with_name(path.name + ".esger.undo")
+            shutil.copy2(path, undo)
+            undo_name = undo.name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(backup, path)
+    except OSError as error:
+        raise ProjectError(f"I couldn't restore {path}: {error}") from error
+    return path.stat().st_size, backup.name, undo_name
+
+
+def preview_change(path: Path, old: str | None = None, new: str = "", content: str = "", append: bool = False) -> str:
+    """A short one-line diff preview of a proposed edit, for the confirmation question.
+
+    Empty when there is nothing sensible to preview (new file, unreadable file, or the exact
+    text is not there). Never raises: a preview must not stop the safety check.
+    """
+    try:
+        if not path.is_file() or path.stat().st_size > 2_000_000 or not _is_text(path):
+            return ""
+        current = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    if old is not None:
+        if old not in current:
+            return ""
+        changed = current.replace(old, new)
+    elif append:
+        changed = current + content
+    else:
+        changed = content + ("\n" if content and not content.endswith("\n") else "")
+    diff = difflib.unified_diff(current.splitlines(), changed.splitlines(), lineterm="", n=1)
+    lines = [line.strip() for line in diff if line[:1] in "+-" and not line.startswith(("+++", "---"))]
+    if not lines:
+        return ""
+    text = " ".join(lines[:8])
+    return text if len(text) <= 320 else text[:319].rstrip() + "…"
+
+
 # -- detecting and running checks -----------------------------------------------------------------
 
 
@@ -539,6 +591,143 @@ def run_project_check(folder: Path, arg: str, timeout: float = 180) -> tuple[boo
     return done.returncode == 0, done.returncode, output or "(no output)", command
 
 
+_FILE_LINE = re.compile(
+    r"((?:[A-Za-z]:)?[^\s:'\"]+?\.(?:py|js|ts|tsx|jsx|mjs|cjs|rs|go|java|c|cc|cpp|h|hpp|rb|php|cs))[:](\d+)(?::\d+)?"
+)
+_ERROR_KINDS = (
+    "ModuleNotFoundError",
+    "ImportError",
+    "IndentationError",
+    "SyntaxError",
+    "NameError",
+    "AttributeError",
+    "AssertionError",
+    "FileNotFoundError",
+    "TypeError",
+    "ValueError",
+    "KeyError",
+    "IndexError",
+    "RuntimeError",
+    "error[E0308]",
+    "--- FAIL",
+    "FAIL:",
+    "panic:",
+    "error:",
+)
+
+
+def _relative_to(folder: Path, raw: str) -> str:
+    text = raw.strip().strip("`'\"")
+    path = Path(text)
+    try:
+        if path.is_absolute() and folder.is_dir():
+            return str(path.relative_to(folder))
+    except ValueError:
+        pass
+    return text[2:] if text.startswith("./") else text
+
+
+def _source_at(folder: Path, loc: str) -> str:
+    raw, sep, number = loc.rpartition(":")
+    if not sep or not number.isdigit():
+        return ""
+    path = Path(raw)
+    if not path.is_absolute():
+        path = folder / path
+    try:
+        if not path.is_file() or path.stat().st_size > 512_000:
+            return ""
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return ""
+    index = int(number) - 1
+    return lines[index].strip()[:140] if 0 <= index < len(lines) else ""
+
+
+def diagnose_output(output: str, folder: Path) -> list[str]:
+    """Turn raw test/linter output into a few located findings with a practical hint.
+
+    Deterministic and conservative: it only reports errors it can locate in the output and
+    points at the line in the project. It never guesses a fix into the code by itself.
+    """
+    lines = output.splitlines()
+    locs: list[str] = []
+    for line in lines:
+        match = _FILE_LINE.search(line)
+        locs.append(f"{_relative_to(folder, match.group(1))}:{match.group(2)}" if match else "")
+    findings: list[str] = []
+    seen: set[tuple[str, str, str]] = set()
+    last_loc = ""
+    for index, raw_line in enumerate(lines):
+        line = raw_line.strip()
+        loc = locs[index] or last_loc
+        if not loc:
+            loc = next((item for item in locs[index + 1 : index + 4] if item), "")
+        if locs[index]:
+            last_loc = locs[index]
+        kind = next((item for item in _ERROR_KINDS if item in line), "")
+        if not kind:
+            code = re.search(r":\d+:\d+:\s*([A-Z]\d{3})\b", line)
+            if code and locs[index]:
+                kind = code.group(1)
+        if not kind:
+            continue
+        message = re.sub(r"^E\s+", "", line)
+        loc_match = _FILE_LINE.search(message)
+        if loc_match and message.startswith(loc_match.group(0)):
+            message = message[loc_match.end() :].lstrip(": ")
+        if message.startswith(kind + ":"):
+            message = message[len(kind) + 1 :].lstrip()
+        message = message[:170]
+        key = (loc, kind, message[:90])
+        if key in seen:
+            continue
+        seen.add(key)
+        hint = ""
+        source = _source_at(folder, loc) if loc else ""
+        if kind == "NameError":
+            found = re.search(r"name '([^']+)' is not defined", line)
+            hint = "it may need an import or a definition"
+            if found:
+                try:
+                    _, hits = search_project(folder, found.group(1), limit=12)
+                    shown = [hit for hit in hits.splitlines() if not loc or not hit.startswith(loc + ":")]
+                    if shown:
+                        hint = "search shows it here: " + " · ".join(shown[:2])
+                except ProjectError:
+                    pass
+        elif kind in ("ModuleNotFoundError", "ImportError"):
+            module = re.search(r"No module named '([^']+)'", line)
+            hint = (
+                f"install it (for example: pip install {module.group(1).split('.')[0]}) or fix the import"
+                if module
+                else "check the import path or install the missing package"
+            )
+        elif kind == "F401":
+            hint = "remove that unused import, or use the name"
+        elif kind == "E501":
+            hint = "that line is too long"
+        elif kind == "error[E0308]":
+            hint = "the type there does not match what is expected"
+        elif kind == "AssertionError":
+            hint = (
+                f"compare the expected and actual values here: {source}"
+                if source
+                else "compare the expected and actual values on that line"
+            )
+        elif kind in ("SyntaxError", "IndentationError"):
+            hint = (
+                f"check the syntax here: {source}" if source else "check indentation and punctuation around that line"
+            )
+        elif kind == "FileNotFoundError":
+            hint = "check that the file or folder name is right"
+        base = f"{loc} {kind}: {message}" if loc else f"{kind}: {message}"
+        findings.append(f"{base} Hint: {hint}" if hint else base)
+        if len(findings) >= 5:
+            break
+    return findings
+
+
 # -- understanding a request ----------------------------------------------------------------------
 
 
@@ -593,6 +782,10 @@ def parse_intent(text: str, last_path: str = "", last_file: str = "") -> Intent 
     def file() -> Path:
         return resolve_file(_file_token(clean), folder(), last_file)
 
+    # undo/restore the last Esger edit (or a named file's Esger backup)
+    if words & {"undo", "restore", "revert", "rollback"} and (_file_token(clean) or last_file):
+        return Intent("restore", str(file()))
+
     # open a folder/project in VS Code
     if "open" in words and ("vs code" in low or "vscode" in low):
         if re.search(r"\b(file|files)\b", low) and _file_token(clean) and not _path_span(clean):
@@ -605,6 +798,29 @@ def parse_intent(text: str, last_path: str = "", last_file: str = "") -> Intent 
         return Intent("run", str(folder()), arg=f"lint:{tool}")
     if "run" in words and ({"tests", "test", "pytest"} & words):
         return Intent("run", str(folder()), arg="tests")
+    if not (words & {"write", "create", "make", "generate"}) and re.search(
+        r"\b(cargo test|npm test|go test|run pytest)\b", low
+    ):
+        return Intent("run", str(folder()), arg="tests")
+
+    # where a symbol is defined / used
+    if (
+        ("where" in words and "defined" in words)
+        or "definition" in words
+        or "definitions" in words
+        or words & {"references", "reference"}
+        or ("where" in words and "used" in words)
+    ):
+        symbol = next((q for q in _quoted(clean) if re.fullmatch(r"[A-Za-z_$][\w$]*", q)), "")
+        if not symbol:
+            match = re.search(
+                r"(?:definition of|defined|references? to|where is|function|class|method)\s+([A-Za-z_$][\w$]*)",
+                clean,
+                re.I,
+            )
+            symbol = match.group(1) if match else ""
+        if symbol and symbol.casefold() not in {"the", "a", "an", "is", "used", "defined"}:
+            return Intent("find", str(folder()), needle=symbol)
 
     # search the code
     if words & {"search", "find", "grep"} or "look for" in low:
@@ -614,12 +830,12 @@ def parse_intent(text: str, last_path: str = "", last_file: str = "") -> Intent 
             needle = quoted[0]
         else:
             match = re.search(r"(?:search(?:\s+for)?|find|grep|look\s+for)\s+(.+?)(?:\s+in\s+|\s*$)", clean, re.I)
-            needle = match.group(1).strip().strip('"') if match else ""
+            needle = re.sub(r"^(?:all|the)\s+", "", match.group(1).strip().strip('"'), flags=re.I) if match else ""
         if needle and needle.casefold() not in {"files", "file", "the file"}:
             return Intent("search", str(folder()), needle=needle[:200])
 
     # summarize a file's code
-    if words & {"summarize", "summarise", "explain", "describe"} and _file_token(clean):
+    if words & {"summarize", "summarise", "explain", "describe"} and (_file_token(clean) or last_file):
         return Intent("summarize", str(file()))
 
     # replace exact text in a file

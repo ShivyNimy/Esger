@@ -10,6 +10,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import project
 from .desktop.base import Element, Window
 from .script import Action
 
@@ -180,11 +181,19 @@ def check(
     if verb == "projectwrite":
         target = Path(action.text)
         if target.exists():
-            return Check(REVIEW, f"Change {_quote(target.name)}?")
+            preview = project.preview_change(target, content=action.body, append=action.direction == "append")
+            question = f"Change {_quote(target.name)}?" + (f" Preview: {preview}" if preview else "")
+            return Check(REVIEW, question)
         return None
 
     if verb == "projectreplace":
-        return Check(REVIEW, f"Change {_quote(Path(action.text).name)}?")
+        target = Path(action.text)
+        preview = project.preview_change(target, old=action.direction, new=action.body)
+        question = f"Change {_quote(target.name)}?" + (f" Preview: {preview}" if preview else "")
+        return Check(REVIEW, question)
+
+    if verb == "projectrestore":
+        return Check(REVIEW, f"Restore {_quote(Path(action.text).name)} from its Esger backup?")
 
     if verb == "projectrun":
         return Check(REVIEW, f"Run this command? {_quote(action.direction or 'tests')}")

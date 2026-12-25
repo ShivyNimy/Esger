@@ -2594,6 +2594,8 @@ _PROJECT_PHRASES = {
         "found_matches": "Done — I found {count} matches for “{needle}” in {path}.",
         "wrote_project_file": "Done — I wrote {file} ({bytes} bytes).",
         "replaced_in_file": "Done — I replaced {count} places in {file}.",
+        "restored_file": "Done — I restored {file} from {backup}.",
+        "restore_backup": "Restore “{file}” from its Esger backup?",
         "opened_project": "Done — I opened {path} in {app}.",
         "tests_passed": "Done — the tests passed in {path}.",
         "tests_failed": "The tests failed in {path}. You can see the output above.",
@@ -2611,6 +2613,8 @@ _PROJECT_PHRASES = {
         "found_matches": "Hecho — encontré {count} coincidencias de «{needle}» en {path}.",
         "wrote_project_file": "Hecho — escribí {file} ({bytes} bytes).",
         "replaced_in_file": "Hecho — reemplacé {count} lugares en {file}.",
+        "restored_file": "Hecho — restauré {file} desde {backup}.",
+        "restore_backup": "¿Restaurar «{file}» desde su copia de Esger?",
         "opened_project": "Hecho — abrí {path} en {app}.",
         "tests_passed": "Hecho — las pruebas pasaron en {path}.",
         "tests_failed": "Las pruebas fallaron en {path}. La salida está arriba.",
@@ -2628,6 +2632,8 @@ _PROJECT_PHRASES = {
         "found_matches": "Fait — j’ai trouvé {count} correspondances pour « {needle} » dans {path}.",
         "wrote_project_file": "Fait — j’ai écrit {file} ({bytes} octets).",
         "replaced_in_file": "Fait — j’ai remplacé {count} endroits dans {file}.",
+        "restored_file": "Fait — j’ai restauré {file} depuis {backup}.",
+        "restore_backup": "Restaurer « {file} » depuis sa sauvegarde Esger ?",
         "opened_project": "Fait — j’ai ouvert {path} dans {app}.",
         "tests_passed": "Fait — les tests ont réussi dans {path}.",
         "tests_failed": "Les tests ont échoué dans {path}. La sortie est ci-dessus.",
@@ -2645,6 +2651,8 @@ _PROJECT_PHRASES = {
         "found_matches": "Fertig — ich habe {count} Treffer für „{needle}“ in {path} gefunden.",
         "wrote_project_file": "Fertig — ich habe {file} geschrieben ({bytes} Bytes).",
         "replaced_in_file": "Fertig — ich habe {count} Stellen in {file} ersetzt.",
+        "restored_file": "Fertig — ich habe {file} aus {backup} wiederhergestellt.",
+        "restore_backup": "“{file}” aus seiner Esger-Sicherung wiederherstellen?",
         "opened_project": "Fertig — ich habe {path} in {app} geöffnet.",
         "tests_passed": "Fertig — die Tests in {path} sind bestanden.",
         "tests_failed": "Die Tests in {path} sind fehlgeschlagen. Die Ausgabe siehst du oben.",
@@ -2662,6 +2670,8 @@ _PROJECT_PHRASES = {
         "found_matches": "Pronto — encontrei {count} correspondências para “{needle}” em {path}.",
         "wrote_project_file": "Pronto — escrevi {file} ({bytes} bytes).",
         "replaced_in_file": "Pronto — substituí {count} lugares em {file}.",
+        "restored_file": "Pronto — restaurei {file} de {backup}.",
+        "restore_backup": "Restaurar “{file}” da sua cópia Esger?",
         "opened_project": "Pronto — abri {path} no {app}.",
         "tests_passed": "Pronto — os testes passaram em {path}.",
         "tests_failed": "Os testes falharam em {path}. A saída está acima.",
@@ -2679,6 +2689,8 @@ _PROJECT_PHRASES = {
         "found_matches": "Fatto — ho trovato {count} corrispondenze per “{needle}” in {path}.",
         "wrote_project_file": "Fatto — ho scritto {file} ({bytes} byte).",
         "replaced_in_file": "Fatto — ho sostituito {count} punti in {file}.",
+        "restored_file": "Fatto — ho ripristinato {file} da {backup}.",
+        "restore_backup": "Ripristinare “{file}” dal backup Esger?",
         "opened_project": "Fatto — ho aperto {path} in {app}.",
         "tests_passed": "Fatto — i test sono passati in {path}.",
         "tests_failed": "I test sono falliti in {path}. L’output è sopra.",
@@ -2696,6 +2708,8 @@ _PROJECT_PHRASES = {
         "found_matches": "हो गया — मुझे {path} में “{needle}” के {count} मैच मिले।",
         "wrote_project_file": "हो गया — मैंने {file} लिखी ({bytes} बाइट्स)।",
         "replaced_in_file": "हो गया — मैंने {file} में {count} जगह बदलीं।",
+        "restored_file": "हो गया — मैंने {file} को {backup} से बहाल किया।",
+        "restore_backup": "“{file}” को उसकी Esger बैकअप से बहाल करूँ?",
         "opened_project": "हो गया — मैंने {path} को {app} में खोला।",
         "tests_passed": "हो गया — {path} में टेस्ट पास हो गए।",
         "tests_failed": "{path} में टेस्ट फेल हो गए। आउटपुट ऊपर दिख रहा है।",
@@ -2713,6 +2727,8 @@ _PROJECT_PHRASES = {
         "found_matches": "Ho gaya — mujhe {path} me “{needle}” ke {count} matches mile.",
         "wrote_project_file": "Ho gaya — maine {file} likhi ({bytes} bytes).",
         "replaced_in_file": "Ho gaya — maine {file} me {count} jagah badlin.",
+        "restored_file": "Ho gaya — maine {file} ko {backup} se restore kiya.",
+        "restore_backup": "“{file}” ko uske Esger backup se restore karoon?",
         "opened_project": "Ho gaya — maine {path} ko {app} me khola.",
         "tests_passed": "Ho gaya — {path} me tests pass ho gaye.",
         "tests_failed": "{path} me tests fail ho gaye. Output upar dikh raha hai.",
@@ -2975,6 +2991,9 @@ def _localize_pattern(text: str, lang: str) -> str | None:
     match = re.fullmatch(r"Done — I replaced (\d+) places in (.+?)\.?$", text)
     if match:
         return phrase(lang, "replaced_in_file", count=match.group(1), file=match.group(2))
+    match = re.fullmatch(r"Done — I restored (.+?) from (.+?)\.?$", text)
+    if match:
+        return phrase(lang, "restored_file", file=match.group(1), backup=match.group(2))
     match = re.fullmatch(r"Done — I opened (.+?) in (.+?)\.?$", text)
     if match:
         return phrase(lang, "opened_project", path=match.group(1), app=match.group(2))
@@ -3016,6 +3035,9 @@ def _localize_pattern(text: str, lang: str) -> str | None:
             name=match.group(1),
             where=phrase(lang, "in_where", where=match.group(2)) if match.group(2) else "",
         )
+    match = re.fullmatch(r"Restore “(.+?)” from its Esger backup\?", text)
+    if match:
+        return phrase(lang, "restore_backup", file=match.group(1))
     match = re.fullmatch(r'Change "(.+?)"\? This affects the security of this PC\.', text)
     if match:
         return phrase(lang, "change_security", name=match.group(1))

@@ -670,6 +670,14 @@ class Executor:
             raise DesktopError(str(error)) from error
         return f"PROJECT_REPLACED {count} {backup}"
 
+    def _do_projectrestore(self, plan: Plan, cancel: Cancel) -> str:
+        cancel.check()
+        try:
+            size, backup, undo = project.restore_backup(self._path(plan.action))
+        except project.ProjectError as error:
+            raise DesktopError(str(error)) from error
+        return f"PROJECT_RESTORED {size} {backup} {undo}".rstrip()
+
     def _do_projectrun(self, plan: Plan, cancel: Cancel) -> str:
         cancel.check()
         action = plan.action

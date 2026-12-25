@@ -39,6 +39,7 @@ _NO_LOOK = {
     "projectsearch",
     "projectwrite",
     "projectreplace",
+    "projectrestore",
     "projectrun",
     "projectopen",
 }

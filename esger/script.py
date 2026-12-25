@@ -97,7 +97,7 @@ _VERB_ALIASES = {
 VERBS = {
     "say", "open", "focus", "click", "double", "right", "middle", "move", "drag", "scroll", "type", "fill", "paste",
     "press", "wait", "read", "look", "zoom", "draw", "clear", "ask", "confirm", "done", "heard", "timer",
-    "projectlist", "projectread", "projectsearch", "projectwrite", "projectreplace", "projectrun", "projectopen",
+    "projectlist", "projectread", "projectsearch", "projectwrite", "projectreplace", "projectrestore", "projectrun", "projectopen",
 }  # fmt: skip
 
 _TOKEN = re.compile(
@@ -365,7 +365,7 @@ def _build(verb: str, line: str, args: _Args) -> Item:
             return Bad(line, 'use: timer <seconds> "what for"')
         return done(seconds=seconds, text=args.string() or "")
 
-    if verb in ("projectlist", "projectread"):
+    if verb in ("projectlist", "projectread", "projectrestore"):
         path = args.string()
         return done(text=path) if path else Bad(line, "say the path in quotes")
 

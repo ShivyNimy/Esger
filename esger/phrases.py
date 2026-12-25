@@ -58,6 +58,7 @@ def phrase(action: Action, name: str = "") -> str:
         "projectsearch",
         "projectwrite",
         "projectreplace",
+        "projectrestore",
         "projectrun",
         "projectopen",
     ):
@@ -67,6 +68,7 @@ def phrase(action: Action, name: str = "") -> str:
             "projectsearch": "Searching the project",
             "projectwrite": "Writing the file",
             "projectreplace": "Changing the file",
+            "projectrestore": "Restoring the backup",
             "projectrun": "Running the checks",
             "projectopen": "Opening it",
         }[verb]
