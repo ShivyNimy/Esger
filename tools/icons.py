@@ -135,9 +135,12 @@ def pngs(material: Path, out: Path) -> None:
     by_label = dict(ICONS)
     for label in PAINTED:
         ink = render(font_file, points[by_label[label]], 144)
-        alpha = Image.fromarray((ink * 255).astype(np.uint8)).resize((48, 48), Image.LANCZOS)
+        alpha = Image.fromarray((ink * 255).astype(np.uint8))
+        alpha.thumbnail((48, 48), Image.LANCZOS)
         img = Image.new("RGBA", (48, 48), (255, 255, 255, 0))
-        img.putalpha(alpha)
+        mask = Image.new("L", (48, 48), 0)
+        mask.paste(alpha, ((48 - alpha.size[0]) // 2, (48 - alpha.size[1]) // 2))
+        img.putalpha(mask)
         img.save(out / f"{label}.png")
         print(f"{label}.png")
 
