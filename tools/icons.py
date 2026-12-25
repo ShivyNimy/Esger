@@ -2,7 +2,7 @@
 
   python tools/icons.py templates --material FONTDIR --fa-font fa-solid.ttf --fa-icons icons.json \\
       --out esger2/src/icon_templates.rs
-  python tools/icons.py pngs --material FONTDIR --out tests/assets/icons
+  python tools/icons.py pngs --material FONTDIR --out tests/assets/icons   (PPM pictures for Tk)
 
 FONTDIR is the `font` folder of google/material-design-icons (MaterialIcons-Regular.ttf and its
 Outlined, Round and Sharp brothers, with a .codepoints file next to each). fa-solid.ttf and
@@ -128,21 +128,27 @@ def templates(material: Path, fa_font: Path, fa_icons: Path, out: Path) -> None:
 
 
 def pngs(material: Path, out: Path) -> None:
-    """White copies of a few icons, for the window tests/painted.py paints."""
+    """White copies of a few icons on the blue the test window paints, as PPM pictures.
+
+    PPM because every Tk can read it; a PNG with transparency sometimes shows as nothing.
+    """
     points = codepoints(material)
     font_file = material / "MaterialIcons-Regular.ttf"
     out.mkdir(parents=True, exist_ok=True)
     by_label = dict(ICONS)
+    blue = np.array([45, 108, 223], dtype=np.float32)
     for label in PAINTED:
         ink = render(font_file, points[by_label[label]], 144)
         alpha = Image.fromarray((ink * 255).astype(np.uint8))
         alpha.thumbnail((48, 48), Image.LANCZOS)
-        img = Image.new("RGBA", (48, 48), (255, 255, 255, 0))
         mask = Image.new("L", (48, 48), 0)
         mask.paste(alpha, ((48 - alpha.size[0]) // 2, (48 - alpha.size[1]) // 2))
-        img.putalpha(mask)
-        img.save(out / f"{label}.png")
-        print(f"{label}.png")
+        a = np.asarray(mask, dtype=np.float32)[..., None] / 255.0
+        rgb = (255.0 * a + blue * (1.0 - a)).astype(np.uint8)
+        with (out / f"{label}.ppm").open("wb") as f:
+            f.write(b"P6\n48 48\n255\n")
+            f.write(rgb.tobytes())
+        print(f"{label}.ppm")
 
 
 def main() -> None:

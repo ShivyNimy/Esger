@@ -102,19 +102,8 @@ async def test_it_presses_buttons_that_only_show_pictures(desk, painted, tmp_pat
     executor.reader.close()
     names = [e.name for e in view.snapshot.elements if e.id >= FIRST_READ]
     print(f"\n[measure] buttons seen from their pictures alone: {names}")
-    desk.grab().image.save(ART / "app.png")
-    window = view.snapshot.window
-    area = window.rect.intersect(desk.grab(320).area)
-    frame = desk.grab(max(area.width, area.height), area)
-    reader = make_brain("esger2", "").eyes
-    texts, found_icons = reader.see(frame)
-    reader.close()
-    small = frame.image.convert("L").resize((96, 28))
-    shades = " .:-=+*#%@"
-    art = "\n".join("".join(shades[min(9, v * 10 // 256)] for v in small.crop((0, row, 96, row + 1)).tobytes()) for row in range(28))
-    uia = [(e.role, e.name) for e in view.snapshot.elements if e.id < FIRST_READ]
-    assert {"Settings", "Search", "Delete", "Home"} <= set(names), \
-        f"names={names} texts={texts} icons={found_icons} uia={uia} frame={frame.size} area={area}\n{art}"
+    desk.grab().image.save(ART / "icons.png")
+    assert {"Settings", "Search", "Delete", "Home"} <= set(names), names
     said = await run(desk, "click settings, then click search, then click delete, then click home")
     desk.grab().image.save(ART / "icons.png")
     assert log.read_text().split("\n")[:4] == ["Settings", "Search", "Delete", "Home"], said
