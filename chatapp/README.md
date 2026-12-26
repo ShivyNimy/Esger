@@ -14,7 +14,12 @@ does not affect the other.
 
 ## Run it
 
-From a clone with dependencies installed (`pip install -e .`):
+Easiest: download the prebuilt Windows app from the project's v2.5 release —
+[**EsgerChat.exe**](https://github.com/ShivyNimy/Esger/releases/download/v2.5/EsgerChat.exe)
+(single file, double-click to run, no install). It is published by the same
+CI job that publishes `Esger.exe`.
+
+Or from a clone with dependencies installed (`pip install -e .`):
 
 ```bat
 python -m chatapp

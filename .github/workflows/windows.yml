@@ -71,6 +71,7 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: pip install -e ".[dev]" pyinstaller
       - run: python tools/build.py
+      - run: python tools/build_chat.py
       - name: Use the built app
         shell: bash
         env:
@@ -84,6 +85,10 @@ jobs:
         with:
           name: Esger-for-Windows
           path: dist/Esger.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: EsgerChat-for-Windows
+          path: dist/EsgerChat.exe
 
   # Puts the single-file Esger.exe on the v2.5 release, for a direct download link.
   # Only when the commit message asks for it ([publish exe]).
@@ -102,16 +107,17 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: pip install -e ".[dev]" pyinstaller
       - run: python tools/build.py
-      - name: Put Esger.exe on the v2.5 release
+      - run: python tools/build_chat.py
+      - name: Put Esger.exe and EsgerChat.exe on the v2.5 release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes="Single-file Esger.exe for Windows 10/11 (64-bit). Double-click to run; no install or unzip needed. Includes microphone dictation via Windows (Win+H) for the built-in model and the panel's close (x) button."
+          notes="Single-file apps for Windows 10/11 (64-bit). Double-click to run; no install or unzip needed. Esger.exe is the desktop agent (builtin offline model Esger-2.5, the panel's close (x) button and Windows mic dictation). EsgerChat.exe is OMNIS Chat, the separate conversation app: offline mini-chat by default, or full chat through your own OpenAI-compatible endpoint in its Settings."
           if gh release view v2.5 > /dev/null 2>&1; then
-            gh release upload v2.5 dist/Esger.exe --clobber
+            gh release upload v2.5 dist/Esger.exe dist/EsgerChat.exe --clobber
           else
-            gh release create v2.5 dist/Esger.exe --target "$GITHUB_SHA" --title "Esger 2.5" --notes "$notes"
+            gh release create v2.5 dist/Esger.exe dist/EsgerChat.exe --target "$GITHUB_SHA" --title "Esger 2.5" --notes "$notes"
           fi
 
   # A small open model does real tasks. Slow on a processor, so only when the commit message asks for it.
