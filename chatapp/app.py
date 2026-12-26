@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -44,14 +44,12 @@ def logo_pixmap(size: int = 64) -> QPixmap:
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(QColor("#14151A"))
     painter.drawRoundedRect(0, 0, size, size, size * 0.24, size * 0.24)
-    painter.setBrush(Qt.BrushStyle.NoBrush)
-    painter.setPen(QPen(QColor("#FF6B3D"), max(1.5, size * 0.115)))
-    inset = round(size * 0.25)
-    painter.drawEllipse(inset, inset, size - 2 * inset, size - 2 * inset)
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QColor("#FF6B3D"))
-    dot = size * 0.17
-    painter.drawEllipse((size - dot) / 2, (size - dot) / 2, dot, dot)
+    painter.setBrush(QColor("#FFFFFF"))
+    bar_w = size * 0.115
+    for center_x, height in ((0.34, 0.32), (0.5, 0.52), (0.66, 0.32)):
+        x = size * center_x - bar_w / 2
+        y = (size - size * height) / 2
+        painter.drawRoundedRect(x, y, bar_w, size * height, bar_w / 2, bar_w / 2)
     painter.end()
     return picture
 

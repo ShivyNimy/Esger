@@ -5,16 +5,14 @@ from __future__ import annotations
 import math
 import time
 
-from PySide6.QtCore import QEasingCurve, QPointF, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
     QCursor,
     QGuiApplication,
     QIcon,
     QKeyEvent,
-    QLinearGradient,
     QPainter,
-    QPainterPath,
     QPen,
 )
 from PySide6.QtWidgets import (
@@ -240,21 +238,18 @@ class Orb(QWidget):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(t.faded(t.ACCENT, int(50 + 50 * glow)))
             p.drawEllipse(center, 14, 14)
-        # the logo tile itself: dark rounded square, accent ring, accent dot
+        # the logo tile itself: dark rounded square with white soundwave bars
         tile = QRectF(6, 6, 18, 18)
-        p.setBrush(t.RAISED)
-        p.setPen(QPen(QColor(255, 255, 255, 40)))
-        p.drawRoundedRect(tile, 5, 5)
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(t.ACCENT, 2.0))
-        p.drawEllipse(QRectF(10.6, 10.6, 8.8, 8.8))
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(t.ACCENT)
-        p.drawEllipse(QRectF(12.9, 12.9, 4.2, 4.2))
+        p.setBrush(QColor("#14151A"))
+        p.drawRoundedRect(tile, 5, 5)
+        p.setBrush(QColor("#FFFFFF"))
         if self.mode == "paused":
-            p.setBrush(t.TEXT)
-            p.drawRoundedRect(QRectF(11.4, 10.2, 2.8, 9.6), 1.2, 1.2)
-            p.drawRoundedRect(QRectF(15.8, 10.2, 2.8, 9.6), 1.2, 1.2)
+            p.drawRoundedRect(QRectF(11.4, 10.2, 2.8, 9.6), 1.4, 1.4)
+            p.drawRoundedRect(QRectF(15.8, 10.2, 2.8, 9.6), 1.4, 1.4)
+        else:
+            for center_x, height in ((10.9, 5.8), (15.0, 9.4), (19.1, 5.8)):
+                p.drawRoundedRect(QRectF(center_x - 1.3, 15 - height / 2, 2.6, height), 1.3, 1.3)
 
 
 class Countdown(QWidget):
@@ -267,7 +262,7 @@ class Countdown(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(255, 255, 255, 30))
+        p.setBrush(QColor(0, 0, 0, 20))
         p.drawRoundedRect(self.rect(), 2, 2)
         p.setBrush(t.ACCENT)
         p.drawRoundedRect(QRectF(0, 0, self.width() * self.left, 4), 2, 2)
@@ -733,15 +728,5 @@ class Panel(QWidget):
             p.setBrush(QColor(0, 0, 0, round(13 * (1 - i / SHADOW) ** 1.6) + 1))
             p.drawRoundedRect(body.adjusted(-i, -i + 4, i, i + 2), 18 + i, 18 + i)
         p.setBrush(t.INK)
-        p.setPen(QPen(QColor(255, 255, 255, 38), 1))
+        p.setPen(QPen(QColor(0, 0, 0, 16), 1))
         p.drawRoundedRect(body.adjusted(0.5, 0.5, -0.5, -0.5), 18, 18)
-        p.save()
-        clip = QPainterPath()
-        clip.addRoundedRect(body.adjusted(0.5, 0.5, -0.5, -0.5), 18, 18)
-        p.setClipPath(clip)
-        glow = QLinearGradient(body.topLeft(), QPointF(body.left(), body.top() + 30))
-        glow.setColorAt(0, t.faded(t.ACCENT, 44))
-        glow.setColorAt(1, t.faded(t.ACCENT, 0))
-        p.setPen(Qt.PenStyle.NoPen)
-        p.fillRect(QRectF(body.left(), body.top(), body.width(), 30), glow)
-        p.restore()

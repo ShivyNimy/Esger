@@ -10,11 +10,13 @@ from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPainterPath, QPen, QPixmap, QScreen
 from PySide6.QtWidgets import QAbstractButton, QWidget
 
-INK = QColor("#14151A")
-RAISED = QColor("#22242C")
-TEXT = QColor("#F3F1EA")
-MUTED = QColor("#A9A79F")
-ACCENT = QColor("#FF6B3D")
+# White design: white surfaces, near-black text, black as the accent.
+# INK is the light surface colour (panel card, menus, tooltips); TEXT is the dark ink on it.
+INK = QColor("#FFFFFF")
+RAISED = QColor("#F1F3F6")
+TEXT = QColor("#14151A")
+MUTED = QColor("#68707C")
+ACCENT = QColor("#14151A")
 DRAW = {
     "": ACCENT, "red": QColor("#FF3B30"), "orange": QColor("#FF8A00"), "yellow": QColor("#FFD60A"), "green": QColor("#2FCB5D"),
     "blue": QColor("#2E8BFF"), "purple": QColor("#B15CFF"), "pink": QColor("#FF4FA3"), "white": QColor("#FFFFFF"), "black": QColor("#111111"),
@@ -38,32 +40,30 @@ def faded(color: QColor, alpha: int) -> QColor:
 
 
 def logo_pixmap(size: int = 64) -> QPixmap:
-    """The Esger logo: a dark rounded tile, an accent ring and a dot in the middle.
+    """The Esger logo: three soundwave bars on a dark rounded tile — a voice being heard.
     One drawing for the panel, the tray, the exe and the settings windows alike."""
     picture = QPixmap(size, size)
     picture.fill(Qt.GlobalColor.transparent)
     p = QPainter(picture)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(INK)
+    p.setBrush(QColor("#14151A"))
     p.drawRoundedRect(0, 0, size, size, size * 0.24, size * 0.24)
-    p.setBrush(Qt.BrushStyle.NoBrush)
-    p.setPen(QPen(ACCENT, max(1.5, size * 0.115)))
-    inset = round(size * 0.25)
-    p.drawEllipse(inset, inset, size - 2 * inset, size - 2 * inset)
-    p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(ACCENT)
-    dot = size * 0.17
-    p.drawEllipse(QRectF((size - dot) / 2, (size - dot) / 2, dot, dot))
+    p.setBrush(QColor("#FFFFFF"))
+    bar_w = size * 0.115
+    for center_x, height in ((0.34, 0.32), (0.5, 0.52), (0.66, 0.32)):
+        x = size * center_x - bar_w / 2
+        y = (size - size * height) / 2
+        p.drawRoundedRect(QRectF(x, y, bar_w, size * height), bar_w / 2, bar_w / 2)
     p.end()
     return picture
 
 
 STYLE = f"""
 * {{ color: {TEXT.name()}; }}
-QToolTip {{ background: {INK.name()}; color: {TEXT.name()}; border: 1px solid #3A3D47; padding: 5px 7px; }}
+QToolTip {{ background: {INK.name()}; color: {TEXT.name()}; border: 1px solid #D9DEE5; padding: 5px 7px; }}
 QLineEdit, QPlainTextEdit, QComboBox {{
-    background: {RAISED.name()}; border: 1px solid #3A3D47; border-radius: 8px; padding: 8px 10px;
+    background: {RAISED.name()}; border: 1px solid #D9DEE5; border-radius: 8px; padding: 8px 10px;
     selection-background-color: {ACCENT.name()}; selection-color: {INK.name()};
 }}
 QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus {{ border-color: {ACCENT.name()}; }}
@@ -71,26 +71,26 @@ QComboBox {{ padding-left: 12px; }}
 QComboBox::drop-down {{ border: none; width: 30px; }}
 QComboBox::down-arrow {{ image: none; }}
 QComboBox QAbstractItemView {{
-    background: {RAISED.name()}; border: 1px solid #3A3D47; outline: none; selection-background-color: #3A3D47; padding: 4px;
+    background: {RAISED.name()}; border: 1px solid #D9DEE5; outline: none; selection-background-color: #D9DEE5; padding: 4px;
 }}
 QCheckBox {{ spacing: 10px; }}
-QCheckBox::indicator {{ width: 18px; height: 18px; border-radius: 5px; border: 1px solid #5B5F6B; background: {RAISED.name()}; }}
-QCheckBox::indicator:checked {{ background: {ACCENT.name()}; border-color: {ACCENT.name()}; }}
+QCheckBox::indicator {{ width: 18px; height: 18px; border-radius: 5px; border: 1px solid #9AA3AF; background: {RAISED.name()}; }}
+QCheckBox::indicator:checked {{ background: {ACCENT.name()}; border-color: {ACCENT.name()}; color: {INK.name()}; }}
 QCheckBox:focus {{ color: {ACCENT.name()}; }}
-QPushButton {{ background: {RAISED.name()}; border: 1px solid #3A3D47; border-radius: 8px; padding: 8px 16px; }}
-QPushButton:hover {{ background: #2D303A; }}
-QPushButton:pressed {{ background: #363C4A; }}
+QPushButton {{ background: {RAISED.name()}; border: 1px solid #D9DEE5; border-radius: 8px; padding: 8px 16px; }}
+QPushButton:hover {{ background: #E3E8EF; }}
+QPushButton:pressed {{ background: #D6DDE6; }}
 QPushButton:focus {{ border-color: {ACCENT.name()}; }}
-QPushButton:disabled {{ color: #74736D; }}
+QPushButton:disabled {{ color: #9AA3AF; }}
 QPushButton[main="true"] {{ background: {ACCENT.name()}; border-color: {ACCENT.name()}; color: {INK.name()}; font-weight: 600; }}
-QPushButton[main="true"]:hover {{ background: #FF835B; }}
-QPushButton[main="true"]:pressed {{ background: #F06438; }}
+QPushButton[main="true"]:hover {{ background: #2B2F38; }}
+QPushButton[main="true"]:pressed {{ background: #000000; }}
 QPushButton[main="true"]:focus {{ border-color: {TEXT.name()}; }}
-QMenu {{ background: {INK.name()}; border: 1px solid #3A3D47; padding: 6px; }}
+QMenu {{ background: {INK.name()}; border: 1px solid #D9DEE5; padding: 6px; }}
 QMenu::item {{ padding: 7px 22px; border-radius: 6px; }}
-QMenu::item:selected {{ background: #2D303A; }}
+QMenu::item:selected {{ background: #EEF1F5; }}
 QScrollBar:vertical {{ width: 8px; background: transparent; margin: 0; }}
-QScrollBar::handle:vertical {{ background: #4A4D58; border-radius: 4px; min-height: 28px; }}
+QScrollBar::handle:vertical {{ background: #C6CDD6; border-radius: 4px; min-height: 28px; }}
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ background: none; height: 0; }}
 """
 
@@ -138,7 +138,7 @@ class IconButton(QAbstractButton):
             p.drawEllipse(box.center(), 12, 12)
         elif self.isDown() or self.underMouse():
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(255, 255, 255, 34 if self.isDown() else 20))
+            p.setBrush(QColor(0, 0, 0, 26 if self.isDown() else 14))
             p.drawRoundedRect(box.adjusted(1, 1, -1, -1), 9, 9)
         if self.hasFocus():
             p.setPen(QPen(TEXT if on else ACCENT, 1.5))

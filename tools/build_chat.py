@@ -23,11 +23,12 @@ def draw_icon(path: Path) -> None:
 
     img = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
-    draw.rounded_rectangle([16, 16, 240, 240], radius=52, fill=(37, 99, 235, 255))
-    draw.rounded_rectangle([52, 70, 204, 158], radius=26, fill=(255, 255, 255, 255))
-    draw.polygon([(92, 156), (92, 194), (132, 156)], fill=(255, 255, 255, 255))
-    for cx in (92, 128, 164):
-        draw.ellipse([cx - 12, 102, cx + 12, 126], fill=(37, 99, 235, 255))
+    draw.rounded_rectangle([0, 0, 256, 256], radius=62, fill=(20, 21, 26, 255))
+    for center_x, height in ((0.34, 0.32), (0.5, 0.52), (0.66, 0.32)):
+        bar_w = 256 * 0.115
+        x = 256 * center_x - bar_w / 2
+        y = (256 - 256 * height) / 2
+        draw.rounded_rectangle([x, y, x + bar_w, y + 256 * height], radius=bar_w / 2, fill=(255, 255, 255, 255))
     img.save(path, sizes=[(256, 256), (128, 128), (64, 64), (32, 32)])
 
 
