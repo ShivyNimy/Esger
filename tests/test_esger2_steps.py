@@ -367,3 +367,23 @@ def test_saying_snake_game_writes_the_snake_game(tmp_path, monkeypatch):
     writes = [a for a in ScriptParser().feed(script) if a.verb == "projectwrite"]
     assert [Path(a.text).name for a in writes] == ["index.html", "style.css", "snake.js"]
     assert "NEON SNAKE" in script
+
+
+def test_saying_make_a_website_writes_a_working_site(tmp_path, monkeypatch):
+    """'Make a website' writes real project files and opens the page — not editor typing."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    brain = make_brain("esger2", "")
+    script = brain.reply([Message("user", asked=["make a website for me"])])
+    actions = ScriptParser().feed(script)
+    writes = [a for a in actions if a.verb == "projectwrite"]
+    assert [Path(a.text).name for a in writes] == ["index.html", "style.css", "site.js"]
+    assert any(a.verb == "projectopen" for a in actions)
+    executor = Executor(FakeDesktop())
+    for action in writes:
+        remark = executor.perform(executor.prepare(action, Cancel()), Cancel())
+        assert remark.startswith("PROJECT_WROTE")
+    folder = tmp_path / "Sites" / "My Website"
+    js = (folder / "site.js").read_text(encoding="utf-8")
+    assert "siteMessages" in js and "data-filter" in (folder / "index.html").read_text(encoding="utf-8")
+    assert "[bracketed]" in script  # the reply honestly reports the blanks to fill in

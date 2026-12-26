@@ -2994,6 +2994,507 @@ fn game(low: &str) -> Option<String> {
     Some(out)
 }
 
+const SITE_HTML: &str = r##"<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>[Your Name] — [Your Profession]</title>
+  <meta name="description" content="[One sentence about what you do, who you help, and what you are known for.]">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <nav class="nav container" aria-label="Main">
+      <a class="brand" href="#home">[Your Name]</a>
+      <button id="menuBtn" class="menu-btn" aria-label="Open menu" aria-expanded="false">&#9776;</button>
+      <ul id="navLinks" class="nav-links">
+        <li><a class="nav-link" href="#home">Home</a></li>
+        <li><a class="nav-link" href="#about">About</a></li>
+        <li><a class="nav-link" href="#work">Work</a></li>
+        <li><a class="nav-link" href="#contact">Contact</a></li>
+      </ul>
+      <button id="themeToggle" class="theme-toggle" aria-label="Switch colour theme">Dark</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="home" class="hero reveal">
+      <div class="container">
+        <p class="eyebrow">[Your profession or business, in a few words]</p>
+        <h1>I help [who you help] to [the result you get them].</h1>
+        <p class="lede">[Two or three sentences about your work: what you make or do, your strongest skill, and one proof point — a number, a customer, or a result.]</p>
+        <div class="hero-actions">
+          <a class="btn primary" href="#work">See my work</a>
+          <a class="btn" href="#contact">Get in touch</a>
+        </div>
+        <ul class="stats">
+          <li><strong>[4]+</strong><span>years of experience</span></li>
+          <li><strong>[30]+</strong><span>projects finished</span></li>
+          <li><strong>[98]% </strong><span>happy customers</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="about" class="section reveal">
+      <div class="container two-col">
+        <div>
+          <h2>About me</h2>
+          <p>[Your story in one short paragraph: where you started, what you do now, and why you do it.]</p>
+          <p>[A second paragraph: how you work, what customers can expect, and what sets you apart.]</p>
+        </div>
+        <ul class="skills">
+          <li>[Skill one]</li>
+          <li>[Skill two]</li>
+          <li>[Skill three]</li>
+          <li>[Skill four]</li>
+          <li>[Skill five]</li>
+          <li>[Skill six]</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="work" class="section reveal">
+      <div class="container">
+        <h2>My work</h2>
+        <p class="section-intro">Filter by type — every project below opens its details.</p>
+        <div class="filters" role="group" aria-label="Filter projects">
+          <button class="filter-btn active" data-filter="all">All</button>
+          <button class="filter-btn" data-filter="web">Websites</button>
+          <button class="filter-btn" data-filter="design">Design</button>
+          <button class="filter-btn" data-filter="app">Apps</button>
+        </div>
+        <div class="cards">
+          <article class="card work-card" data-category="web">
+            <h3>[Project one name]</h3>
+            <p>[What it is, who it was for, and the result it got.]</p>
+            <p class="tags">Websites</p>
+          </article>
+          <article class="card work-card" data-category="design">
+            <h3>[Project two name]</h3>
+            <p>[What it is, who it was for, and the result it got.]</p>
+            <p class="tags">Design</p>
+          </article>
+          <article class="card work-card" data-category="app">
+            <h3>[Project three name]</h3>
+            <p>[What it is, who it was for, and the result it got.]</p>
+            <p class="tags">Apps</p>
+          </article>
+          <article class="card work-card" data-category="web">
+            <h3>[Project four name]</h3>
+            <p>[What it is, who it was for, and the result it got.]</p>
+            <p class="tags">Websites</p>
+          </article>
+          <article class="card work-card" data-category="design">
+            <h3>[Project five name]</h3>
+            <p>[What it is, who it was for, and the result it got.]</p>
+            <p class="tags">Design</p>
+          </article>
+          <article class="card work-card" data-category="app">
+            <h3>[Project six name]</h3>
+            <p>[What it is, who it was for, and the result it got.]</p>
+            <p class="tags">Apps</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="contact" class="section reveal">
+      <div class="container two-col">
+        <div>
+          <h2>Contact</h2>
+          <p>[Email address] &middot; [Phone number, optional]</p>
+          <p>[City or area you work in, and whether you work remotely.]</p>
+          <p>Every message is saved on this device below — reply within [one business day, or your real promise].</p>
+        </div>
+        <form id="contactForm" novalidate>
+          <label for="fieldName">Your name</label>
+          <input id="fieldName" name="name" type="text" autocomplete="name" required>
+          <label for="fieldEmail">Email</label>
+          <input id="fieldEmail" name="email" type="email" autocomplete="email" required>
+          <label for="fieldMessage">Message</label>
+          <textarea id="fieldMessage" name="message" rows="5" required></textarea>
+          <button class="btn primary" type="submit">Send message</button>
+          <p id="formNote" class="form-note" role="status"></p>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>&copy; <span id="year"></span> [Your Name]. Made with plain HTML, CSS and JavaScript.</p>
+    </div>
+  </footer>
+
+  <button id="toTop" class="to-top" aria-label="Back to top">&#8593;</button>
+  <script src="site.js"></script>
+</body>
+</html>"##;
+
+const SITE_CSS: &str = r##":root {
+  --bg: #ffffff;
+  --surface: #f4f6fb;
+  --ink: #14181f;
+  --muted: #5b6572;
+  --accent: #2f6fed;
+  --accent-ink: #ffffff;
+  --border: #dde3ec;
+  --radius: 14px;
+}
+
+[data-theme="dark"] {
+  --bg: #11151c;
+  --surface: #1a2029;
+  --ink: #eef2f8;
+  --muted: #9aa7b8;
+  --accent: #6ea3ff;
+  --accent-ink: #0b1220;
+  --border: #2a3342;
+}
+
+* { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  line-height: 1.6;
+}
+
+.container { width: min(1080px, 92%); margin: 0 auto; }
+
+/* Header */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.nav { display: flex; align-items: center; gap: 1rem; padding: 0.8rem 0; }
+
+.brand { font-weight: 700; font-size: 1.15rem; color: var(--ink); text-decoration: none; }
+
+.nav-links {
+  display: flex;
+  gap: 1.25rem;
+  list-style: none;
+  margin: 0 0 0 auto;
+  padding: 0;
+}
+
+.nav-links a { color: var(--muted); text-decoration: none; font-weight: 600; }
+.nav-links a:hover, .nav-links a:focus { color: var(--accent); }
+
+.menu-btn { display: none; margin-left: auto; }
+
+.theme-toggle, .menu-btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 0.35rem 0.9rem;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Hero */
+.hero { padding: 5rem 0 3.5rem; background: var(--surface); }
+
+.eyebrow {
+  color: var(--accent);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 0.85rem;
+}
+
+.hero h1 { font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.15; margin: 0.4rem 0 1rem; max-width: 16ch; }
+.lede { font-size: 1.15rem; color: var(--muted); max-width: 58ch; }
+
+.hero-actions { display: flex; gap: 0.75rem; flex-wrap: wrap; margin: 1.5rem 0 2.5rem; }
+
+.btn {
+  display: inline-block;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 0.65rem 1.4rem;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn:hover, .btn:focus { filter: brightness(1.06); }
+
+.stats { display: flex; gap: 2.5rem; flex-wrap: wrap; list-style: none; margin: 0; padding: 0; }
+.stats li { display: flex; flex-direction: column; }
+.stats strong { font-size: 1.6rem; }
+.stats span { color: var(--muted); font-size: 0.9rem; }
+
+/* Sections */
+.section { padding: 4rem 0; }
+.section h2 { font-size: 1.9rem; margin-top: 0; }
+.section-intro { color: var(--muted); }
+
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem; }
+
+.skills { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.skills li { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.8rem 1rem; font-weight: 600; }
+
+/* Work */
+.filters { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 1.25rem 0 1.5rem; }
+
+.filter-btn {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 0.45rem 1.1rem;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.filter-btn.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 1.25rem; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.4rem;
+}
+
+.card h3 { margin-top: 0; }
+.card p { color: var(--muted); }
+.card .tags { color: var(--accent); font-weight: 700; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; }
+.card.hidden { display: none; }
+
+/* Contact form */
+form label { display: block; font-weight: 700; margin: 1rem 0 0.3rem; }
+form label:first-child { margin-top: 0; }
+
+form input, form textarea {
+  width: 100%;
+  font: inherit;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.65rem 0.8rem;
+}
+
+form input:focus, form textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+form button[type="submit"] { margin-top: 1.1rem; }
+
+.form-note { min-height: 1.5em; font-weight: 700; }
+.form-note.ok { color: #1d8a4e; }
+.form-note.error { color: #c93a3a; }
+
+/* Footer and floating button */
+.site-footer { border-top: 1px solid var(--border); padding: 1.5rem 0; color: var(--muted); }
+
+.to-top {
+  position: fixed;
+  right: 1.2rem;
+  bottom: 1.2rem;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 1.2rem;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.to-top.show { opacity: 1; pointer-events: auto; }
+
+/* Reveal on scroll */
+.reveal { opacity: 0; transform: translateY(18px); transition: opacity 0.5s ease, transform 0.5s ease; }
+.reveal.visible { opacity: 1; transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .reveal { opacity: 1; transform: none; transition: none; }
+  .to-top { transition: none; }
+}
+
+@media (max-width: 760px) {
+  .two-col { grid-template-columns: 1fr; }
+  .menu-btn { display: block; }
+  .nav-links {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    padding: 1rem 4%;
+  }
+  .nav-links.open { display: flex; }
+  .nav-links { margin-left: 0; }
+}"##;
+
+const SITE_SITE: &str = r##""use strict";
+
+// ---------- Theme (remembered on this device) ----------
+const themeToggle = document.getElementById("themeToggle");
+const rootEl = document.documentElement;
+
+function applyTheme(theme) {
+  rootEl.setAttribute("data-theme", theme);
+  themeToggle.textContent = theme === "dark" ? "Light" : "Dark";
+}
+
+const savedTheme = localStorage.getItem("siteTheme");
+if (savedTheme === "dark" || savedTheme === "light") {
+  applyTheme(savedTheme);
+} else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+  applyTheme("dark");
+} else {
+  applyTheme("light");
+}
+
+themeToggle.addEventListener("click", function () {
+  const next = rootEl.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  applyTheme(next);
+  localStorage.setItem("siteTheme", next);
+});
+
+// ---------- Mobile menu ----------
+const menuBtn = document.getElementById("menuBtn");
+const navLinks = document.getElementById("navLinks");
+
+menuBtn.addEventListener("click", function () {
+  const open = navLinks.classList.toggle("open");
+  menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
+});
+
+navLinks.querySelectorAll(".nav-link").forEach(function (link) {
+  link.addEventListener("click", function () {
+    navLinks.classList.remove("open");
+    menuBtn.setAttribute("aria-expanded", "false");
+  });
+});
+
+// ---------- Work filter ----------
+const filterBtns = document.querySelectorAll(".filter-btn");
+const workCards = document.querySelectorAll(".work-card");
+
+filterBtns.forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    filterBtns.forEach(function (b) { b.classList.remove("active"); });
+    btn.classList.add("active");
+    const wanted = btn.getAttribute("data-filter");
+    workCards.forEach(function (card) {
+      const show = wanted === "all" || card.getAttribute("data-category") === wanted;
+      card.classList.toggle("hidden", !show);
+    });
+  });
+});
+
+// ---------- Reveal sections as they scroll into view ----------
+const revealObserver = new IntersectionObserver(function (entries) {
+  entries.forEach(function (entry) {
+    if (entry.isIntersecting) {
+      entry.target.classList.add("visible");
+      revealObserver.unobserve(entry.target);
+    }
+  });
+}, { threshold: 0.12 });
+
+document.querySelectorAll(".reveal").forEach(function (el) {
+  revealObserver.observe(el);
+});
+
+// ---------- Back to top ----------
+const toTop = document.getElementById("toTop");
+
+window.addEventListener("scroll", function () {
+  toTop.classList.toggle("show", window.scrollY > 500);
+});
+
+toTop.addEventListener("click", function () {
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
+
+// ---------- Contact form (validated locally, saved on this device) ----------
+const form = document.getElementById("contactForm");
+const formNote = document.getElementById("formNote");
+
+form.addEventListener("submit", function (event) {
+  event.preventDefault();
+  const name = document.getElementById("fieldName").value.trim();
+  const email = document.getElementById("fieldEmail").value.trim();
+  const message = document.getElementById("fieldMessage").value.trim();
+
+  formNote.className = "form-note";
+  if (!name || !email || !message) {
+    formNote.textContent = "Please fill in your name, email and message.";
+    formNote.classList.add("error");
+    return;
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    formNote.textContent = "That email address does not look right — please check it.";
+    formNote.classList.add("error");
+    return;
+  }
+
+  const saved = JSON.parse(localStorage.getItem("siteMessages") || "[]");
+  saved.push({ name: name, email: email, message: message, when: new Date().toISOString() });
+  localStorage.setItem("siteMessages", JSON.stringify(saved));
+
+  form.reset();
+  formNote.textContent = "Thank you, " + name + " — your message is saved. [Your Name] will reply soon.";
+  formNote.classList.add("ok");
+});
+
+// ---------- Footer year ----------
+document.getElementById("year").textContent = new Date().getFullYear();"##;
+
+/// A complete website when the user asks for one: real HTML/CSS/JS files under ~/Sites,
+/// opened in the browser ready to use. The page has a working dark-mode toggle, mobile
+/// menu, filterable work cards and a validated contact form; the bracketed [placeholders]
+/// are honestly reported so the user fills in their own name and details.
+fn website(low: &str) -> Option<String> {
+    if word_in(low, "fix") || word_in(low, "debug") {
+        return None;
+    }
+    let asks_site = word_in(low, "website") || word_in(low, "webpage") || word_in(low, "portfolio") || has(low, &["web page", "landing page"]);
+    if !asks_site {
+        return None;
+    }
+    // "open my website" is launching something, not asking to write one.
+    if !has(low, &["write", "create", "make", "build", "generate", "develop"]) {
+        return None;
+    }
+    let folder = "~/Sites/My Website";
+    let done = "Done — I wrote you a complete website: a personal page with a home section, about, filterable work cards and a working contact form, in a light or dark theme. It is saved in Sites\\My Website and open in your browser now. I left your name and details as [bracketed] blanks — tell me your name and what you do and I can fill them in, or edit index.html yourself.";
+    let mut out = String::new();
+    for (name, body) in [("index.html", SITE_HTML), ("style.css", SITE_CSS), ("site.js", SITE_SITE)] {
+        out.push_str(&format!("projectwrite \"{folder}/{name}\" <<<\n{}\n>>>\n", body.trim_matches('\n')));
+    }
+    out.push_str(&format!("projectopen \"{folder}/index.html\"\ndone {done}\n"));
+    Some(out)
+}
+
 fn coding(text: &str, low: &str) -> Option<String> {
     if word_in(low, "fix") || word_in(low, "debug") {
         return None; // fixing unseen code by guessing would be worse than saying so
@@ -3029,7 +3530,7 @@ fn coding(text: &str, low: &str) -> Option<String> {
 /// A ready-made script for this request, if it is one of the jobs above; otherwise None.
 pub fn reply(text: &str) -> Option<String> {
     let low = text.to_lowercase();
-    run_script(&low).or_else(|| video(&low)).or_else(|| game(&low)).or_else(|| project(&low, text)).or_else(|| coding(text, &low))
+    run_script(&low).or_else(|| video(&low)).or_else(|| game(&low)).or_else(|| website(&low)).or_else(|| project(&low, text)).or_else(|| coding(text, &low))
 }
 
 #[cfg(test)]
@@ -3064,6 +3565,21 @@ mod tests {
         // fixing a game by guessing stays refused outright.
         assert!(!reply("open the game").unwrap_or_default().contains("Neon Strike"));
         assert_eq!(reply("fix the game"), None);
+    }
+
+    #[test]
+    fn it_writes_complete_websites() {
+        let site = reply("make a website for me").unwrap();
+        assert!(site.contains("projectwrite \"~/Sites/My Website/index.html\""), "{site}");
+        assert!(site.contains("projectwrite \"~/Sites/My Website/site.js\""), "{site}");
+        assert!(site.contains("projectopen \"~/Sites/My Website/index.html\""), "{site}");
+        assert!(site.contains("data-filter"), "{site}");
+        assert!(site.contains("siteMessages"), "{site}");
+        let portfolio = reply("create a portfolio website").unwrap();
+        assert!(portfolio.contains("~/Sites/My Website/site.js"), "{portfolio}");
+        // Launching or fixing a site must not silently write our template over it.
+        assert!(!reply("open my website").unwrap_or_default().contains("~/Sites/My Website"));
+        assert_eq!(reply("fix my website"), None);
     }
 
     #[test]
@@ -3104,8 +3620,11 @@ mod tests {
         assert!(project.contains("main.py"), "{project}");
         assert!(project.contains("from app import"), "{project}");
         assert!(project.contains("press ctrl+n"), "{project}");
+        // A website now goes through the deterministic website skill (real files),
+        // not the old editor-typing project path.
         let site = reply("build a website project").unwrap();
-        assert!(site.contains("style.css") && site.contains("script.js"), "{site}");
+        assert!(site.contains("projectwrite \"~/Sites/My Website/style.css\""), "{site}");
+        assert!(site.contains("projectwrite \"~/Sites/My Website/site.js\""), "{site}");
         assert!(reply("write a merge sort in python").unwrap().contains("def merge_sort"));
         assert!(reply("write a binary search in python").unwrap().contains("def binary_search"));
         assert!(reply("write python code to use sqlite database").unwrap().contains("sqlite3"));
