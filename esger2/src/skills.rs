@@ -266,6 +266,100 @@ fn run_script(low: &str) -> Option<String> {
 }
 
 /// Trimming or converting a named video file with ffmpeg, or opening a video editor.
+/// Editing a named image with ffmpeg (resize, convert, rotate, flip, grayscale,
+/// compress) — the picture version of the video jobs. No named image, no action:
+/// guessing which picture to change would be worse than saying nothing.
+fn image(low: &str) -> Option<String> {
+    let input = file_named(low, &["jpg", "jpeg", "png", "gif", "webp", "bmp"], true)?;
+    let done = |what: &str, out: &str| {
+        format!("{what} {input} into {out} in Terminal. If ffmpeg is not installed, Windows will say so there.")
+    };
+    if has(low, &["black and white", "black-and-white", "grayscale", "greyscale", "b&w"]) {
+        let out = renamed(&input, "_bw", ext_of(&input));
+        let cmd = format!("ffmpeg -i \"{input}\" -vf \"format=gray\" \"{out}\"");
+        return Some(terminal_script(&cmd, done("Converting", &out)));
+    }
+    if has(low, &["flip", "mirror"]) {
+        let vf = if has(low, &["vertical", "upside"]) { "vflip" } else { "hflip" };
+        let out = renamed(&input, "_flipped", ext_of(&input));
+        let cmd = format!("ffmpeg -i \"{input}\" -vf \"{vf}\" \"{out}\"");
+        return Some(terminal_script(&cmd, done("Flipping", &out)));
+    }
+    if has(low, &["rotate", "turn"]) && (low.contains("rotate") || has(low, &["degrees", "clockwise", "counterclockwise", "anticlockwise"])) {
+        let vf = if has(low, &["counterclockwise", "anticlockwise", "left"]) {
+            "transpose=2"
+        } else if low.contains("180") {
+            "hflip,vflip"
+        } else {
+            "transpose=1"
+        };
+        let out = renamed(&input, "_rotated", ext_of(&input));
+        let cmd = format!("ffmpeg -i \"{input}\" -vf \"{vf}\" \"{out}\"");
+        return Some(terminal_script(&cmd, done("Rotating", &out)));
+    }
+    if has(low, &["resize", "shrink", "thumbnail"]) {
+        let tail = low.rsplit(" to ").next().unwrap_or(low);
+        let nums: Vec<i64> = tail.split(|c: char| !c.is_ascii_digit()).filter_map(|t| t.parse().ok()).collect();
+        let number_after = |word: &str| -> Option<i64> {
+            low.split(word).nth(1)?.split(|c: char| !c.is_ascii_digit()).filter_map(|t| t.parse().ok()).next()
+        };
+        let (w, h) = if nums.len() >= 2 && tail.contains('x') {
+            (Some(nums[0]), Some(nums[1]))
+        } else {
+            (number_after("width").or_else(|| if low.contains("width") { None } else { nums.first().copied() }),
+             number_after("height"))
+        };
+        let scale = match (w, h) {
+            (Some(w), Some(h)) => format!("scale={w}:{h}"),
+            (Some(w), None) => format!("scale={w}:-1"),
+            (None, Some(h)) => format!("scale=-1:{h}"),
+            (None, None) if low.contains("thumbnail") => "scale=320:-1".to_string(),
+            _ => return None,
+        };
+        let out = renamed(&input, "_resized", ext_of(&input));
+        let cmd = format!("ffmpeg -i \"{input}\" -vf \"{scale}\" \"{out}\"");
+        return Some(terminal_script(&cmd, done("Resizing", &out)));
+    }
+    if has(low, &["compress", "smaller file"]) {
+        let out = renamed(&input, "_compressed", "jpg");
+        let cmd = format!("ffmpeg -i \"{input}\" -q:v 6 \"{out}\"");
+        return Some(terminal_script(&cmd, done("Compressing", &out)));
+    }
+    if has(low, &["convert", "change format", "save as"]) {
+        let target = ["jpg", "jpeg", "png", "webp", "gif", "bmp"].iter().find(|e| has(low, &[&format!("to {e}"), &format!("as {e}")])).copied()?;
+        let out = renamed(&input, "", target);
+        let cmd = format!("ffmpeg -i \"{input}\" \"{out}\"");
+        return Some(terminal_script(&cmd, done("Converting", &out)));
+    }
+    None
+}
+
+/// Small everyday jobs done deterministically: a screenshot (opens the Windows
+/// snipping tool) and a note saved as a text file with the user's own words.
+fn everyday(low: &str, text: &str) -> Option<String> {
+    if word_in(low, "screenshot") || has(low, &["screen shot", "capture the screen", "capture screen", "capture my screen"]) {
+        return Some("press win+shift+s\ndone I opened the Snipping Tool — drag to select the area you want. It is copied to your clipboard and saved in Pictures\\Screenshots.\\n".into());
+    }
+    if has(low, &["write a note", "make a note", "save a note", "note this", "note down", "take a note"]) {
+        let words: Vec<&str> = text.split_whitespace().collect();
+        let start = words.iter().position(|w| w.eq_ignore_ascii_case("about")).map(|i| i + 1).unwrap_or(0);
+        let content_words = &words[start.min(words.len())..];
+        if content_words.is_empty() {
+            return None;
+        }
+        let content = content_words.join(" ").trim_matches(|c| c == '"' || c == '`').to_string();
+        let slug: String = content_words.iter().take(5)
+            .map(|w| w.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase())
+            .filter(|w| !w.is_empty()).collect::<Vec<_>>().join("-");
+        let slug = if slug.is_empty() { "note".to_string() } else { slug.chars().take(40).collect::<String>().trim_matches('-').to_string() };
+        let path = format!("~/Documents/Notes/{slug}.txt");
+        return Some(format!(
+            "projectwrite \"{path}\" <<<\n{content}\n>>>\nprojectopen \"{path}\"\ndone Done — I saved your note as {slug}.txt in Documents\\Notes and opened it for you.\n"
+        ));
+    }
+    None
+}
+
 fn video(low: &str) -> Option<String> {
     let input = file_named(low, &["mp4", "mov", "mkv", "avi", "webm", "m4v"], true);
     if let Some(input) = &input {
@@ -1185,7 +1279,19 @@ fn template_tests(lang: Lang, low: &str) -> Option<(String, String)> {
         return None;
     }
     let code = |s: &str| s.trim_matches('\n').to_string();
-    if low.contains("factorial") {
+    if low.contains("gcd") {
+        Some(("test_gcd".into(), code(
+            "import math\n\n\ndef gcd(a, b):\n    return math.gcd(a, b)\n\n\ndef test_gcd():\n    assert gcd(48, 18) == 6\n    assert gcd(7, 13) == 1\n    assert gcd(0, 5) == 5\n\n\nif __name__ == \"__main__\":\n    test_gcd()\n    print(\"All gcd tests passed\")\n",
+        )))
+    } else if low.contains("binary search") {
+        Some(("test_binary_search".into(), code(
+            "def binary_search(values, target):\n    lo, hi = 0, len(values) - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if values[mid] == target:\n            return mid\n        if values[mid] < target:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return -1\n\n\ndef test_binary_search():\n    assert binary_search([1, 3, 5, 7, 9], 7) == 3\n    assert binary_search([1, 3, 5, 7, 9], 4) == -1\n    assert binary_search([], 1) == -1\n\n\nif __name__ == \"__main__\":\n    test_binary_search()\n    print(\"All binary search tests passed\")\n",
+        )))
+    } else if low.contains("merge sort") {
+        Some(("test_merge_sort".into(), code(
+            "def merge_sort(values):\n    if len(values) <= 1:\n        return values\n    mid = len(values) // 2\n    left, right = merge_sort(values[:mid]), merge_sort(values[mid:])\n    merged = []\n    i = j = 0\n    while i < len(left) or j < len(right):\n        if j >= len(right) or (i < len(left) and left[i] <= right[j]):\n            merged.append(left[i])\n            i += 1\n        else:\n            merged.append(right[j])\n            j += 1\n    return merged\n\n\ndef test_merge_sort():\n    assert merge_sort([5, 2, 9, 1, 7]) == [1, 2, 5, 7, 9]\n    assert merge_sort([]) == []\n    assert merge_sort([3]) == [3]\n\n\nif __name__ == \"__main__\":\n    test_merge_sort()\n    print(\"All merge sort tests passed\")\n",
+        )))
+    } else if low.contains("factorial") {
         Some(("test_factorial".into(), code(
             "def factorial(n):\n    if n <= 1:\n        return 1\n    return n * factorial(n - 1)\n\n\ndef test_factorial():\n    assert factorial(0) == 1\n    assert factorial(1) == 1\n    assert factorial(5) == 120\n\n\nif __name__ == \"__main__\":\n    test_factorial()\n    print(\"All factorial tests passed\")\n",
         )))
@@ -2956,6 +3062,480 @@ requestAnimationFrame(loop);"##;
 
 /// A complete, playable game when the user asks to write one: real HTML/CSS/JS files
 /// under ~/Games, opened in the browser ready to play — no installs, no editor typing.
+const PLATFORMER_HTML: &str = r##"<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NEON JUMP — a platform adventure</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="wrap">
+    <h1>NEON <span>JUMP</span></h1>
+    <div class="hud">
+      <div>Score <strong id="hudScore">0</strong></div>
+      <div>Coins <strong id="hudCoins">0</strong></div>
+      <div>Lives <strong id="hudLives">3</strong></div>
+      <div>Level <strong id="hudLevel">1</strong></div>
+      <div>Best <strong id="hudBest">0</strong></div>
+    </div>
+    <div class="stage">
+      <canvas id="game" width="960" height="540"></canvas>
+      <div id="overlay" class="overlay">
+        <h2 id="overlayTitle">NEON JUMP</h2>
+        <p id="overlayText">Run and jump across 3 neon levels. Grab coins, stomp the walkers, dodge the spikes, and reach the flag!</p>
+        <button id="startBtn">Start jumping</button>
+      </div>
+    </div>
+    <p class="help">
+      <kbd>&larr;</kbd><kbd>&rarr;</kbd> or <kbd>A</kbd><kbd>D</kbd> move &middot;
+      <kbd>Space</kbd> / <kbd>&uarr;</kbd> / <kbd>W</kbd> jump &middot;
+      <kbd>P</kbd> pause &middot; <kbd>M</kbd> mute
+    </p>
+  </main>
+  <script src="jump.js"></script>
+</body>
+</html>"##;
+
+const PLATFORMER_CSS: &str = r##"* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(1200px 600px at 50% -10%, #12233f 0%, #05070d 60%);
+  color: #e8f4ff;
+  font-family: "Segoe UI", system-ui, Arial, sans-serif;
+  padding: 16px;
+}
+.wrap { width: min(1000px, 96vw); }
+h1 { text-align: center; letter-spacing: .35em; margin: 6px 0 12px; font-size: clamp(26px, 4vw, 40px); }
+h1 span { color: #37e0ff; text-shadow: 0 0 18px #37e0ff; }
+.hud {
+  display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  background: rgba(255,255,255,.06); border: 1px solid rgba(120,200,255,.25);
+  border-radius: 12px; padding: 10px 16px; margin-bottom: 10px; font-size: 15px;
+}
+.hud strong { color: #ffd75e; }
+.stage { position: relative; border-radius: 14px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,.55); }
+canvas { display: block; width: 100%; height: auto; background: #070b14; }
+.overlay {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; text-align: center; gap: 10px;
+  background: rgba(3, 6, 12, .82); padding: 20px;
+}
+.overlay h2 { margin: 0; font-size: clamp(30px, 5vw, 52px); letter-spacing: .18em; color: #37e0ff; text-shadow: 0 0 22px #37e0ff; }
+.overlay p { max-width: 560px; color: #b9d4ea; margin: 0 0 8px; }
+button {
+  font: inherit; font-weight: 700; font-size: 17px; cursor: pointer;
+  color: #04121c; background: linear-gradient(180deg, #7df0ff, #1fb6dd);
+  border: 0; border-radius: 999px; padding: 12px 30px;
+  box-shadow: 0 6px 20px rgba(31,182,221,.45);
+}
+button:hover, button:focus-visible { filter: brightness(1.12); }
+.help { text-align: center; color: #8fb3cc; font-size: 14px; }
+kbd { background: #16233a; border: 1px solid #33507a; border-bottom-width: 2px; border-radius: 6px; padding: 1px 7px; font-family: inherit; }"##;
+
+const PLATFORMER_JUMP: &str = r##""use strict";
+// NEON JUMP — a complete platformer. Move: Arrows/A,D · Jump: Space/Up/W · Pause: P · Mute: M
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const W = canvas.width, H = canvas.height;
+const overlay = document.getElementById("overlay");
+const overlayTitle = document.getElementById("overlayTitle");
+const overlayText = document.getElementById("overlayText");
+const startBtn = document.getElementById("startBtn");
+const hudScore = document.getElementById("hudScore");
+const hudCoins = document.getElementById("hudCoins");
+const hudLives = document.getElementById("hudLives");
+const hudLevel = document.getElementById("hudLevel");
+const hudBest = document.getElementById("hudBest");
+const BEST_KEY = "neonJumpBest";
+
+const GRAV = 0.55, MOVE = 4.4, JUMP_V = -12.6;
+
+// Level format: world width 2400. Platforms are solid rects; coins float; spikes sit on
+// platforms; walkers patrol between x1..x2; the flag ends the level.
+const LEVELS = [
+  {
+    platforms: [
+      [0, 500, 520, 40], [620, 500, 420, 40], [1160, 500, 520, 40], [1780, 500, 620, 40],
+      [430, 400, 140, 18], [820, 380, 140, 18], [1330, 390, 140, 18], [1900, 390, 150, 18],
+      [2080, 300, 140, 18],
+    ],
+    coins: [[470, 360], [880, 340], [1400, 350], [1960, 350], [2140, 260], [300, 460], [1250, 460], [1850, 460]],
+    spikes: [[760, 500, 60], [1500, 500, 60]],
+    walkers: [[700, 500, 640, 1000], [1700, 500, 1650, 2050]],
+    flagX: 2300,
+  },
+  {
+    platforms: [
+      [0, 500, 380, 40], [500, 500, 340, 40], [960, 500, 380, 40], [1460, 500, 340, 40], [1920, 500, 480, 40],
+      [330, 410, 130, 18], [700, 350, 130, 18], [1120, 400, 130, 18], [1520, 340, 140, 18], [1760, 410, 130, 18],
+      [2050, 320, 140, 18],
+    ],
+    coins: [[380, 370], [750, 310], [1170, 360], [1590, 300], [2110, 280], [200, 460], [1020, 460], [1980, 460]],
+    spikes: [[600, 500, 70], [1250, 500, 70], [1700, 500, 60]],
+    walkers: [[520, 500, 520, 800], [1480, 500, 1480, 1780], [1950, 500, 1950, 2300]],
+    flagX: 2320,
+  },
+  {
+    platforms: [
+      [0, 500, 340, 40], [460, 500, 300, 40], [880, 500, 320, 40], [1320, 500, 300, 40], [1740, 500, 660, 40],
+      [300, 400, 120, 18], [620, 330, 120, 18], [980, 390, 120, 18], [1460, 320, 130, 18], [1820, 400, 130, 18],
+      [2050, 310, 140, 18],
+    ],
+    coins: [[350, 360], [670, 290], [1030, 350], [1520, 280], [2110, 270], [150, 460], [940, 460], [1850, 460]],
+    spikes: [[560, 500, 80], [1080, 500, 80], [1560, 500, 70], [1950, 500, 80]],
+    walkers: [[480, 500, 480, 720], [1340, 500, 1340, 1600], [1760, 500, 1760, 2150]],
+    flagX: 2330,
+  },
+];
+
+let state = "menu"; // menu | play | pause | over | win
+let levelIndex = 0, score = 0, coinsGot = 0, lives = 3;
+let best = Number(localStorage.getItem(BEST_KEY) || 0);
+let platforms = [], coins = [], spikes = [], walkers = [], flagX = 0;
+let particles = [], shake = 0, time = 0;
+const player = { x: 40, y: 440, w: 34, h: 44, vx: 0, vy: 0, grounded: false, face: 1 };
+const keys = {};
+
+// ---------- sound ----------
+let audioCtx = null, muted = false;
+function beep(freq, dur, type, vol) {
+  if (muted) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type || "square"; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol || 0.06, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur + 0.02);
+  } catch (e) { /* no audio available */ }
+}
+const sfx = {
+  jump() { beep(300, 0.12, "square", 0.05); },
+  coin() { beep(880, 0.07, "sine", 0.07); setTimeout(() => beep(1320, 0.1, "sine", 0.06), 60); },
+  stomp() { beep(180, 0.12, "triangle", 0.09); },
+  hurt() { beep(140, 0.25, "sawtooth", 0.08); },
+  win() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.16, "square", 0.06), i * 90)); },
+};
+
+// ---------- level setup ----------
+function loadLevel(i) {
+  const L = LEVELS[i];
+  platforms = L.platforms.map(p => ({ x: p[0], y: p[1], w: p[2], h: p[3] }));
+  coins = L.coins.map(c => ({ x: c[0], y: c[1], taken: false }));
+  spikes = L.spikes.map(s => ({ x: s[0], y: s[1], w: s[2] }));
+  // walker rows are [startX, groundY, minX, maxX]
+  walkers = L.walkers.map(w => ({ x: w[0], groundY: w[1], min: w[2], max: w[3], dir: 1, alive: true }));
+  flagX = L.flagX;
+  player.x = 40; player.y = 440; player.vx = 0; player.vy = 0;
+  particles = [];
+  updateHud();
+}
+
+function updateHud() {
+  hudScore.textContent = String(score);
+  hudCoins.textContent = String(coinsGot);
+  hudLives.textContent = String(Math.max(0, lives));
+  hudLevel.textContent = String(levelIndex + 1);
+  hudBest.textContent = String(best);
+}
+
+function saveBest() {
+  if (score > best) { best = score; localStorage.setItem(BEST_KEY, String(best)); }
+}
+
+function burst(x, y, color, n) {
+  for (let i = 0; i < (n || 14); i++) {
+    particles.push({
+      x: x, y: y,
+      vx: (Math.random() - 0.5) * 6, vy: (Math.random() - 0.7) * 6,
+      life: 1, color: color, r: 2 + Math.random() * 3,
+    });
+  }
+}
+
+function die() {
+  lives--; sfx.hurt(); shake = 10;
+  burst(player.x + player.w / 2, player.y + player.h / 2, "#ff5470", 22);
+  updateHud();
+  if (lives <= 0) {
+    state = "over"; saveBest(); updateHud();
+    showOverlay("GAME OVER", "You scored " + score + " and grabbed " + coinsGot + " coins. The neon platforms are still waiting — jump back in!");
+    startBtn.textContent = "Try again";
+  } else {
+    player.x = 40; player.y = 440; player.vx = 0; player.vy = 0;
+  }
+}
+
+function overlap(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function stepPlayer(dt) {
+  const left = keys["ArrowLeft"] || keys["a"] || keys["A"];
+  const right = keys["ArrowRight"] || keys["d"] || keys["D"];
+  player.vx = (right ? MOVE : 0) - (left ? MOVE : 0);
+  if (player.vx < 0) player.face = -1;
+  if (player.vx > 0) player.face = 1;
+
+  player.vy += GRAV * dt;
+  if (player.vy > 16) player.vy = 16;
+
+  // horizontal move, then resolve pushes out of platforms
+  player.x += player.vx * dt;
+  if (player.x < 0) player.x = 0;
+  if (player.x > 2360) player.x = 2360;
+  for (const p of platforms) {
+    if (overlap(player, p)) {
+      if (player.vx > 0) player.x = p.x - player.w;
+      else if (player.vx < 0) player.x = p.x + p.w;
+    }
+  }
+
+  // vertical move, then land / bonk
+  player.y += player.vy * dt;
+  player.grounded = false;
+  for (const p of platforms) {
+    if (overlap(player, p)) {
+      if (player.vy >= 0 && player.y + player.h - player.vy * dt <= p.y + 2) {
+        player.y = p.y - player.h; player.vy = 0; player.grounded = true;
+      } else if (player.vy < 0) {
+        player.y = p.y + p.h; player.vy = 0;
+      }
+    }
+  }
+  if (player.y > H + 80) { die(); return; }
+
+  // coins
+  for (const c of coins) {
+    if (c.taken) continue;
+    const cx = player.x + player.w / 2, cy = player.y + player.h / 2;
+    if (Math.hypot(cx - c.x, cy - c.y) < 34) {
+      c.taken = true; coinsGot++; score += 50; sfx.coin();
+      burst(c.x, c.y, "#ffd75e", 10); updateHud();
+    }
+  }
+
+  // spikes (hurt box slightly smaller than the drawing, forgiving)
+  for (const s of spikes) {
+    const box = { x: s.x + 6, y: s.y + 22, w: s.w - 12, h: 18 };
+    if (overlap(player, box)) { die(); return; }
+  }
+
+  // walkers: stomp wins, side contact hurts
+  for (const wk of walkers) {
+    if (!wk.alive) continue;
+    const box = { x: wk.x, y: wk.groundY - 30, w: 36, h: 30 };
+    if (overlap(player, box)) {
+      const falling = player.vy > 1;
+      const feetNearTop = player.y + player.h - box.y < 22;
+      if (falling && feetNearTop) {
+        wk.alive = false; score += 100; player.vy = -8.5; sfx.stomp();
+        burst(wk.x + 18, wk.groundY - 15, "#ff9f43", 16); updateHud();
+      } else { die(); return; }
+    }
+  }
+
+  // flag: level complete
+  if (player.x + player.w >= flagX) {
+    score += 250; sfx.win(); saveBest();
+    burst(flagX, 440, "#37e0ff", 30);
+    if (levelIndex + 1 < LEVELS.length) {
+      levelIndex++; lives = Math.min(5, lives + 1);
+      loadLevel(levelIndex); updateHud();
+    } else {
+      state = "win"; saveBest(); updateHud();
+      showOverlay("YOU WIN!", "All 3 levels cleared! Final score " + score + " with " + coinsGot + " coins. Best: " + best + ". Think you can beat it?");
+      startBtn.textContent = "Play again";
+    }
+  }
+}
+
+function stepWalkers(dt) {
+  for (const wk of walkers) {
+    if (!wk.alive) continue;
+    wk.x += wk.dir * 1.6 * dt;
+    if (wk.x < wk.min) { wk.x = wk.min; wk.dir = 1; }
+    if (wk.x > wk.max) { wk.x = wk.max; wk.dir = -1; }
+  }
+}
+
+// ---------- drawing ----------
+function drawPlayer(camX) {
+  const x = player.x - camX, y = player.y;
+  ctx.fillStyle = "#37e0ff";
+  ctx.shadowColor = "#37e0ff"; ctx.shadowBlur = 14;
+  ctx.fillRect(x, y, player.w, player.h);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#04121c";
+  const eyeX = player.face > 0 ? x + 22 : x + 6;
+  ctx.fillRect(eyeX, y + 14, 6, 8);
+  // little legs, animated while running on the ground
+  ctx.fillStyle = "#1fb6dd";
+  const legSwing = player.grounded && Math.abs(player.vx) > 0 ? Math.sin(time * 0.35) * 6 : 0;
+  ctx.fillRect(x + 5 + legSwing, y + player.h, 8, 8);
+  ctx.fillRect(x + 21 - legSwing, y + player.h, 8, 8);
+}
+
+function drawWorld(camX) {
+  // sky gradient + parallax dots
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, "#0a1428"); sky.addColorStop(1, "#070b14");
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "rgba(140,200,255,.35)";
+  for (let i = 0; i < 40; i++) {
+    const sx = ((i * 173 + 60) - camX * 0.3) % (W + 40);
+    ctx.fillRect(sx < 0 ? sx + W + 40 : sx, 24 + (i * 47) % 180, 3, 3);
+  }
+
+  // platforms
+  for (const p of platforms) {
+    const x = p.x - camX;
+    if (x + p.w < 0 || x > W) continue;
+    ctx.fillStyle = "#12233f"; ctx.fillRect(x, p.y, p.w, p.h);
+    ctx.fillStyle = "#37e0ff"; ctx.fillRect(x, p.y, p.w, 4);
+    ctx.fillStyle = "rgba(55,224,255,.25)";
+    for (let gx = 12; gx < p.w; gx += 44) ctx.fillRect(x + gx, p.y + 12, 20, 4);
+  }
+
+  // coins
+  for (const c of coins) {
+    if (c.taken) continue;
+    const x = c.x - camX, bob = Math.sin(time * 0.08 + c.x) * 4;
+    ctx.strokeStyle = "#ffd75e"; ctx.lineWidth = 3;
+    ctx.shadowColor = "#ffd75e"; ctx.shadowBlur = 8;
+    ctx.beginPath(); ctx.arc(x, c.y + bob, 10, 0, Math.PI * 2); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#ffd75e"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("$", x, c.y + bob + 4);
+  }
+
+  // spikes
+  for (const s of spikes) {
+    const x = s.x - camX;
+    ctx.fillStyle = "#ff5470";
+    const n = Math.max(2, Math.floor(s.w / 18));
+    for (let i = 0; i < n; i++) {
+      const bx = x + (s.w / n) * i;
+      ctx.beginPath();
+      ctx.moveTo(bx, s.y + 40); ctx.lineTo(bx + s.w / n / 2, s.y + 18); ctx.lineTo(bx + s.w / n, s.y + 40);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+
+  // walkers
+  for (const wk of walkers) {
+    if (!wk.alive) continue;
+    const x = wk.x - camX, y = wk.groundY - 30;
+    ctx.fillStyle = "#ff9f43";
+    ctx.shadowColor = "#ff9f43"; ctx.shadowBlur = 10;
+    ctx.fillRect(x, y, 36, 30);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#160b00";
+    ctx.fillRect(x + 7, y + 10, 6, 8); ctx.fillRect(x + 23, y + 10, 6, 8);
+    ctx.fillStyle = "#c26a1b";
+    ctx.fillRect(x + 3, y + 30, 10, 6); ctx.fillRect(x + 23, y + 30, 10, 6);
+  }
+
+  // flag
+  const fx = flagX - camX;
+  ctx.fillStyle = "#cfe8ff"; ctx.fillRect(fx, 380, 5, 120);
+  ctx.fillStyle = "#2ee6a8";
+  ctx.shadowColor = "#2ee6a8"; ctx.shadowBlur = 10;
+  ctx.beginPath(); ctx.moveTo(fx + 5, 384); ctx.lineTo(fx + 42, 398); ctx.lineTo(fx + 5, 414); ctx.closePath(); ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // particles
+  for (const pt of particles) {
+    ctx.globalAlpha = Math.max(0, pt.life);
+    ctx.fillStyle = pt.color;
+    ctx.beginPath(); ctx.arc(pt.x - camX, pt.y, pt.r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ---------- flow ----------
+function showOverlay(title, text) {
+  overlayTitle.textContent = title;
+  overlayText.textContent = text;
+  overlay.style.display = "flex";
+}
+function hideOverlay() { overlay.style.display = "none"; }
+
+function startGame() {
+  levelIndex = 0; score = 0; coinsGot = 0; lives = 3;
+  loadLevel(0); updateHud();
+  state = "play"; hideOverlay(); sfx.win();
+}
+
+function togglePause() {
+  if (state === "play") {
+    state = "pause";
+    showOverlay("PAUSED", "Take a breath. Press P or the button to keep jumping.");
+    startBtn.textContent = "Keep jumping";
+  } else if (state === "pause") {
+    state = "play"; hideOverlay();
+  }
+}
+
+startBtn.addEventListener("click", function () {
+  if (state === "pause") togglePause();
+  else startGame();
+});
+
+window.addEventListener("keydown", function (e) {
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].includes(e.key)) e.preventDefault();
+  keys[e.key] = true; keys[k] = true;
+  if ((e.key === " " || e.key === "ArrowUp" || k === "w") && state === "play" && player.grounded) {
+    player.vy = JUMP_V; player.grounded = false; sfx.jump();
+  }
+  if (k === "p") togglePause();
+  if (k === "m") muted = !muted;
+  if (e.key === "Enter" && state !== "play" && state !== "pause") startGame();
+});
+window.addEventListener("keyup", function (e) {
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  keys[e.key] = false; keys[k] = false;
+  // variable jump height: releasing jump while rising softens the leap
+  if ((e.key === " " || e.key === "ArrowUp" || k === "w") && player.vy < -5) player.vy = -5;
+});
+
+let lastTs = 0;
+function frame(ts) {
+  requestAnimationFrame(frame);
+  if (!lastTs) lastTs = ts;
+  let dt = (ts - lastTs) / 16.666;
+  lastTs = ts;
+  if (dt > 3) dt = 3; if (dt < 0.2) dt = 0.2;
+  time += dt;
+  if (state === "play") {
+    stepPlayer(dt);
+    stepWalkers(dt);
+  }
+  for (const pt of particles) {
+    pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 0.18 * dt; pt.life -= 0.02 * dt;
+  }
+  particles = particles.filter(p => p.life > 0);
+  if (shake > 0) shake -= dt;
+  const camX = Math.max(0, Math.min(2400 - W, player.x + player.w / 2 - W / 2));
+  ctx.save();
+  if (shake > 0) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+  drawWorld(camX);
+  if (state !== "menu") drawPlayer(camX);
+  ctx.restore();
+}
+
+loadLevel(0);
+updateHud();
+requestAnimationFrame(frame);"##;
+
 fn game(low: &str) -> Option<String> {
     if word_in(low, "fix") || word_in(low, "debug") {
         return None;
@@ -2967,7 +3547,13 @@ fn game(low: &str) -> Option<String> {
     if !has(low, &["write", "create", "make", "build", "generate", "develop", "code", "coding", "program"]) {
         return None;
     }
-    let (folder, files, done): (&str, [(&str, &str); 3], &str) = if word_in(low, "snake") {
+    let (folder, files, done): (&str, [(&str, &str); 3], &str) = if word_in(low, "platformer") || word_in(low, "platform") || has(low, &["jump game"]) {
+        (
+            "~/Games/Neon Jump",
+            [("index.html", PLATFORMER_HTML), ("style.css", PLATFORMER_CSS), ("jump.js", PLATFORMER_JUMP)],
+            "Done — I wrote you a complete game, NEON JUMP: a platform adventure across 3 levels with gravity, coins, spikes, walkers you can stomp and a flag at the end of each level. It is saved in Games\\Neon Jump and open in your browser now. Arrows or A/D to move, Space or Up to jump (hold for higher), P to pause, M to mute.",
+        )
+    } else if word_in(low, "snake") {
         (
             "~/Games/Snake",
             [("index.html", SNAKE_HTML), ("style.css", SNAKE_CSS), ("snake.js", SNAKE_SNAKE)],
@@ -3530,7 +4116,7 @@ fn coding(text: &str, low: &str) -> Option<String> {
 /// A ready-made script for this request, if it is one of the jobs above; otherwise None.
 pub fn reply(text: &str) -> Option<String> {
     let low = text.to_lowercase();
-    run_script(&low).or_else(|| video(&low)).or_else(|| game(&low)).or_else(|| website(&low)).or_else(|| project(&low, text)).or_else(|| coding(text, &low))
+    run_script(&low).or_else(|| video(&low)).or_else(|| image(&low)).or_else(|| game(&low)).or_else(|| website(&low)).or_else(|| everyday(&low, text)).or_else(|| project(&low, text)).or_else(|| coding(text, &low))
 }
 
 #[cfg(test)]
@@ -3580,6 +4166,33 @@ mod tests {
         // Launching or fixing a site must not silently write our template over it.
         assert!(!reply("open my website").unwrap_or_default().contains("~/Sites/My Website"));
         assert_eq!(reply("fix my website"), None);
+    }
+
+    #[test]
+    fn it_edits_images_does_everyday_jobs_and_writes_platformers() {
+        let resized = reply("resize photo.jpg to 800x600").unwrap();
+        assert!(resized.contains("scale=800:600") && resized.contains("photo_resized.jpg"), "{resized}");
+        let wide = reply("resize photo.jpg to width 800").unwrap();
+        assert!(wide.contains("scale=800:-1"), "{wide}");
+        let converted = reply("convert photo.png to jpg").unwrap();
+        assert!(converted.contains("ffmpeg") && converted.contains("photo.jpg"), "{converted}");
+        assert!(reply("rotate photo.jpg 90 degrees").unwrap().contains("transpose=1"));
+        assert!(reply("flip photo.jpg horizontally").unwrap().contains("hflip"));
+        assert!(reply("make photo.jpg black and white").unwrap().contains("format=gray"));
+        assert!(reply("compress photo.jpg").unwrap().contains("photo_compressed.jpg"));
+        // No named picture, no guessed edit.
+        assert!(!reply("resize this image").unwrap_or_default().contains("scale="));
+        let shot = reply("take a screenshot").unwrap();
+        assert!(shot.contains("win+shift+s"), "{shot}");
+        let note = reply("write a note about buy milk and eggs").unwrap();
+        assert!(note.contains("~/Documents/Notes/buy-milk-and-eggs.txt"), "{note}");
+        assert!(note.contains("buy milk and eggs"), "{note}");
+        let jump = reply("write a platformer game").unwrap();
+        assert!(jump.contains("~/Games/Neon Jump/jump.js"), "{jump}");
+        assert!(jump.contains("requestAnimationFrame"), "{jump}");
+        assert!(reply("write tests for gcd in python").unwrap().contains("def test_gcd"));
+        assert!(reply("write tests for binary search in python").unwrap().contains("def test_binary_search"));
+        assert!(reply("write tests for merge sort in python").unwrap().contains("def test_merge_sort"));
     }
 
     #[test]

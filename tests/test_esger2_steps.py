@@ -387,3 +387,28 @@ def test_saying_make_a_website_writes_a_working_site(tmp_path, monkeypatch):
     js = (folder / "site.js").read_text(encoding="utf-8")
     assert "siteMessages" in js and "data-filter" in (folder / "index.html").read_text(encoding="utf-8")
     assert "[bracketed]" in script  # the reply honestly reports the blanks to fill in
+
+
+def test_saying_platformer_game_writes_the_platform_game(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    brain = make_brain("esger2", "")
+    script = brain.reply([Message("user", asked=["write a platformer game"])])
+    writes = [a for a in ScriptParser().feed(script) if a.verb == "projectwrite"]
+    assert [Path(a.text).name for a in writes] == ["index.html", "style.css", "jump.js"]
+    executor = Executor(FakeDesktop())
+    for action in writes:
+        assert executor.perform(executor.prepare(action, Cancel()), Cancel()).startswith("PROJECT_WROTE")
+    js = (tmp_path / "Games" / "Neon Jump" / "jump.js").read_text(encoding="utf-8")
+    assert "loadLevel" in js and "requestAnimationFrame" in js
+    assert "NEON JUMP" in script
+
+
+def test_everyday_and_image_jobs_come_out_whole():
+    brain = make_brain("esger2", "")
+    shot = brain.reply([Message("user", asked=["take a screenshot"])])
+    assert "win+shift+s" in shot
+    resized = brain.reply([Message("user", asked=["resize photo.jpg to 800x600"])])
+    assert "scale=800:600" in resized and "photo_resized.jpg" in resized
+    note = brain.reply([Message("user", asked=["write a note about buy milk"])])
+    assert "~/Documents/Notes/buy-milk.txt" in note and "buy milk" in note
