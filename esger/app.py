@@ -12,8 +12,8 @@ from collections.abc import Callable, Coroutine
 from logging.handlers import RotatingFileHandler
 from typing import Any
 
-from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtGui import QAction, QIcon
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
@@ -162,6 +162,7 @@ class App(QObject):
         )
         self.recognizer.languages = lambda: language_ids(self._language)
         self._recognizer_broken = False  # Windows has no usable recognizer here: use Win+H instead
+        self._recognizer_failures = 0  # consecutive unavailable reports, for the log
         self._want_mic = False  # a listening turn was asked for and has not ended yet
         self.settings_window: SettingsWindow | None = None
         self._language = language_from_instructions(self.settings.instructions) or "en"
@@ -338,11 +339,21 @@ class App(QObject):
     def _listen(self, announce: bool = True) -> None:
         """Start listening the way the settings say: the Windows microphone recognizer
         (offline), or Win+H dictation when that is chosen or the recognizer is not there."""
-        if self.panel.dictating or self.panel.hearing:
+        if self.panel.hearing:
             return
-        if getattr(self.settings, "mic", "windows") == "dictation" or self._recognizer_broken:
+        if self.panel.dictating:
+            if not announce:
+                return  # automatic resume: Win+H may still be listening (words can arrive late)
+            self._stop_dictation()  # a manual press: restart cleanly instead of doing nothing
+        if getattr(self.settings, "mic", "windows") == "dictation" or (self._recognizer_broken and not announce):
             self._dictate(announce=announce)
         else:
+            if self._recognizer_broken:
+                # The user pressed the microphone themselves: worth one fresh try with the
+                # recognizer (it may have been busy or mid-start last time) instead of
+                # staying on Win+H for the rest of the session.
+                self._recognizer_broken = False
+                self._recognizer_failures = 0
             self._listen_windows(announce)
 
     def _listen_windows(self, announce: bool = True) -> None:
@@ -375,6 +386,7 @@ class App(QObject):
     def _recognized(self, text: str) -> None:
         """The Windows recognizer understood a sentence: carry it out like dictated words."""
         self._stop_mic()
+        self._recognizer_failures = 0
         text = text.strip()
         if not text:
             return
@@ -400,13 +412,21 @@ class App(QObject):
         self._stop_mic()
         if kind == "timeout":
             self._voice_loop = False
+            log.info("Windows microphone recognizer heard nothing for 45 seconds")
             self.panel.add_line(
                 "info",
                 lang_phrase(self._language, "mic_timeout")
                 if self._language != "en"
-                else "I didn't hear anything. Press the microphone button and try again.",
+                else "I didn't hear anything. Press the microphone button and try again — "
+                "and check that your microphone is the default device in Windows Settings → Sound.",
             )
             return
+        self._recognizer_failures += 1
+        log.warning(
+            "Windows microphone recognizer unavailable (attempt %d): %s",
+            self._recognizer_failures,
+            detail or "no detail given by Windows",
+        )
         self._recognizer_broken = True
         if not wanted:
             return
@@ -482,6 +502,9 @@ class App(QObject):
 
     def _dictation_silent(self) -> None:
         """Win+H was pressed but no words arrived: Windows dictation needs a Microsoft sign-in and internet."""
+        log.warning("Windows dictation (Win+H) produced no words in 6 seconds")
+        self._voice_loop = False  # hands-free loop ends; dictation itself stays open for late words,
+        # and pressing the microphone again restarts listening cleanly (see _listen)
         self.panel.add_line(
             "info",
             lang_phrase(self._language, "no_words")
@@ -739,19 +762,7 @@ class App(QObject):
 
 
 def app_icon(size: int = 64) -> QIcon:
-    picture = QPixmap(size, size)
-    picture.fill(Qt.GlobalColor.transparent)
-    p = QPainter(picture)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(t.INK)
-    p.drawRoundedRect(0, 0, size, size, size * 0.24, size * 0.24)
-    p.setBrush(Qt.BrushStyle.NoBrush)
-    p.setPen(QPen(t.ACCENT, size * 0.115))
-    inset = round(size * 0.25)
-    p.drawEllipse(inset, inset, size - 2 * inset, size - 2 * inset)
-    p.end()
-    return QIcon(picture)
+    return QIcon(t.logo_pixmap(size))
 
 
 def start_with_windows(on: bool) -> None:

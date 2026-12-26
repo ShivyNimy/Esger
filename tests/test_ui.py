@@ -311,6 +311,30 @@ def test_silent_dictation_says_how_to_check_it(make):
     assert app.panel.dictating  # still listening if the words do arrive
 
 
+def test_pressing_the_microphone_again_after_silent_dictation_restarts_it(make):
+    """Dictation that produced no words stays open for late words, but a fresh press of the
+    microphone button must restart listening instead of silently doing nothing forever."""
+    app = make(settings=Settings("esger2", {}, resume_after=0.2, review_seconds=1))
+    app.panel.mic.setChecked(True)  # no recognizer here: falls back to Win+H dictation
+    app.panel._dictation_watch.setInterval(20)
+    assert until(lambda: any("Still no words" in line for line in app.panel.reply.lines))
+    assert app.panel.dictating
+    app.desk.log.clear()
+    app.panel.mic.setChecked(True)  # manual press: stop the lingering dictation, listen afresh
+    assert ("press", "esc") in app.desk.log
+    assert ("press", "win", "h") in app.desk.log
+    assert app.panel.dictating and not app.panel.hearing
+
+
+def test_the_logo_orb_shows_a_listening_mode(make):
+    app = make(settings=Settings("esger2", {}, resume_after=0.2, review_seconds=1))
+    app.panel.set_hearing(True)
+    assert app.panel.orb.mode == "hearing"
+    app.panel.set_hearing(False)
+    assert app.panel.orb.mode == "idle"
+    assert not app.panel.windowIcon().isNull()
+
+
 def test_the_cross_closes_the_panel_and_stops_the_work(make):
     app = make('open "notepad"\ntype "' + "x" * 1400 + '"\n')
     assert not app.panel.close_button.isHidden()

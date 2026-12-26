@@ -188,6 +188,11 @@ def test_the_window_chats_and_saves_the_conversation(window, tmp_path):
     assert until(lambda: "your name is Asha" in window.transcript_text)
 
 
+def test_the_window_shows_its_logo(window):
+    assert not window.windowIcon().isNull()
+    assert not window.logo_label.pixmap().isNull()
+
+
 def test_a_backend_failure_is_shown_not_swallowed(window):
     class Broken:
         name = "Broken backend"

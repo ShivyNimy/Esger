@@ -361,11 +361,19 @@ class _SapiDictation:
         self._context = None
         self._closed = False
         comtypes.CoInitializeEx(0)  # same apartment style as the Speaker thread
-        try:
-            self._setup(comtypes.client, languages)
-        except BaseException:
+        attempts = [languages] + ([()] if languages else [])
+        error: BaseException | None = None
+        for attempt in attempts:
+            try:
+                self._setup(comtypes.client, attempt)
+                error = None
+                break
+            except BaseException as exc:  # noqa: BLE001 - retry below with the default recognizer
+                error = exc
+                self._drop_partial()
+        if error is not None:
             self.close()
-            raise
+            raise error
 
     def _setup(self, client, languages: tuple[str, ...]) -> None:
         ctypes, comtypes = self._ctypes, self._comtypes
@@ -487,6 +495,15 @@ class _SapiDictation:
             raise RuntimeError("Windows would not watch for recognized speech")
         self._context = typed
 
+    def _drop_partial(self) -> None:
+        """Undo a half-built session (used before a retry): stop its grammar, drop the COM refs."""
+        if self._grammar is not None:
+            try:
+                self._grammar.DictationSetState(0)
+            except Exception:  # noqa: BLE001 - never mind, the refs are dropped either way
+                pass
+        self._grammar = self._context_dynamic = self._context = None
+
     @staticmethod
     def _make_grammar(context):
         try:
@@ -522,17 +539,20 @@ class _SapiDictation:
             if self._context.GetEvents(1, ctypes.byref(event), ctypes.byref(fetched)) != 0 or not fetched.value:
                 return ""
             if event.eEventId == _SPEI_RECOGNITION:
-                return self._text_of(event.lParam)
+                try:
+                    return self._text_of(event.lParam)
+                except Exception:  # noqa: BLE001 - a garbled result; keep listening for the next one
+                    continue
         return ""
 
     def _text_of(self, lparam: int) -> str:
         """The words of a recognition result (lParam is its ISpRecoResult, event-owned)."""
         ctypes = self._ctypes
         pointer = ctypes.cast(ctypes.c_void_p(lparam), ctypes.POINTER(self._comtypes.IUnknown))
-        try:
-            result = pointer.QueryInterface(self._ISpRecoResult)
-        finally:
-            pointer.Release()  # the event's own reference; ours is the QueryInterface one
+        result = pointer.QueryInterface(self._ISpRecoResult)
+        # Drop our pointer now: comtypes releases the reference it owns in __del__, which is
+        # exactly the event's reference. Releasing it by hand as well would release twice.
+        pointer = None
         try:
             buffer = ctypes.c_void_p()
             if result.GetText(0, 0xFFFFFFFF, 1, ctypes.byref(buffer), None) != 0 or not buffer.value:

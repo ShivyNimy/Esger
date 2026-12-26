@@ -5,9 +5,28 @@ from __future__ import annotations
 import math
 import time
 
-from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QCursor, QGuiApplication, QKeyEvent, QPainter, QPen
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QTextBrowser, QVBoxLayout, QWidget
+from PySide6.QtCore import QEasingCurve, QPointF, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import (
+    QColor,
+    QCursor,
+    QGuiApplication,
+    QIcon,
+    QKeyEvent,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+)
+from PySide6.QtWidgets import (
+    QGraphicsOpacityEffect,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QTextBrowser,
+    QVBoxLayout,
+    QWidget,
+)
 
 from ..safety import REVIEW, Check
 from . import theme as t
@@ -180,18 +199,19 @@ NO |= {
 
 
 class Orb(QWidget):
-    """Shows at a glance whether Esger is idle, busy, paused or waiting for you."""
+    """The Esger logo tile, wearing the state: a turning ring while busy, a pulse while
+    waiting for you, sonar rings while the microphone is listening, bars when paused."""
 
     def __init__(self) -> None:
         super().__init__()
-        self.setFixedSize(24, 24)
+        self.setFixedSize(30, 30)
         self.mode = "idle"
         self._timer = QTimer(self, interval=16, timeout=self.update)
         self._moving = t.animations_on()
 
     def set_mode(self, mode: str) -> None:
         self.mode = mode
-        if mode in ("busy", "waiting") and self._moving:
+        if mode in ("busy", "waiting", "hearing") and self._moving:
             self._timer.start()
         else:
             self._timer.stop()
@@ -200,28 +220,41 @@ class Orb(QWidget):
     def paintEvent(self, _event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        box = QRectF(4, 4, 16, 16)
         now = time.monotonic()
+        center = self.rect().center()
+        if self.mode == "hearing":
+            # sonar: two rings expanding and fading from the logo while it listens
+            for offset in (0.0, 0.5):
+                frac = (now * 0.7 + offset) % 1.0
+                radius = 11 + frac * 5
+                p.setPen(QPen(t.faded(t.ACCENT, int(140 * (1 - frac))), 1.6))
+                p.drawEllipse(center, radius, radius)
         if self.mode == "busy":
-            p.setPen(QPen(t.faded(t.ACCENT, 70), 2.6))
+            box = QRectF(2, 2, 26, 26)
+            p.setPen(QPen(t.faded(t.ACCENT, 70), 2.4))
             p.drawEllipse(box)
-            p.setPen(QPen(t.ACCENT, 2.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.setPen(QPen(t.ACCENT, 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             p.drawArc(box, int(-now * 420 % 360 * 16), 100 * 16)
         elif self.mode == "waiting":
             glow = 0.5 + 0.5 * math.sin(now * 5) if self._moving else 1
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(t.faded(t.ACCENT, int(60 + 60 * glow)))
-            p.drawEllipse(box.adjusted(-3, -3, 3, 3))
-            p.setBrush(t.ACCENT)
-            p.drawEllipse(box.adjusted(3, 3, -3, -3))
-        elif self.mode == "paused":
-            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(t.faded(t.ACCENT, int(50 + 50 * glow)))
+            p.drawEllipse(center, 14, 14)
+        # the logo tile itself: dark rounded square, accent ring, accent dot
+        tile = QRectF(6, 6, 18, 18)
+        p.setBrush(t.RAISED)
+        p.setPen(QPen(QColor(255, 255, 255, 40)))
+        p.drawRoundedRect(tile, 5, 5)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(t.ACCENT, 2.0))
+        p.drawEllipse(QRectF(10.6, 10.6, 8.8, 8.8))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(t.ACCENT)
+        p.drawEllipse(QRectF(12.9, 12.9, 4.2, 4.2))
+        if self.mode == "paused":
             p.setBrush(t.TEXT)
-            p.drawRoundedRect(QRectF(7, 6, 3.4, 12), 1.4, 1.4)
-            p.drawRoundedRect(QRectF(13.6, 6, 3.4, 12), 1.4, 1.4)
-        else:
-            p.setPen(QPen(t.ACCENT, 2.6))
-            p.drawEllipse(box)
+            p.drawRoundedRect(QRectF(11.4, 10.2, 2.8, 9.6), 1.2, 1.2)
+            p.drawRoundedRect(QRectF(15.8, 10.2, 2.8, 9.6), 1.2, 1.2)
 
 
 class Countdown(QWidget):
@@ -286,6 +319,7 @@ class Panel(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setWindowTitle("Esger")
+        self.setWindowIcon(QIcon(t.logo_pixmap(64)))
         self.setStyleSheet(t.STYLE)
         self.review_seconds = review_seconds
         self.busy = False
@@ -391,6 +425,14 @@ class Panel(QWidget):
         cards.addWidget(self.decision_box)
         self.cards = QWidget()
         self.cards.setLayout(cards)
+        self._fade_effect = QGraphicsOpacityEffect(self)
+        self._fade_anim = QPropertyAnimation(self._fade_effect, b"opacity", self)
+        self._fade_anim.setDuration(170)
+        self._fade_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._cards_effect = QGraphicsOpacityEffect(self.cards)
+        self._cards_anim = QPropertyAnimation(self._cards_effect, b"opacity", self.cards)
+        self._cards_anim.setDuration(220)
+        self._cards_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(SHADOW, SHADOW, SHADOW, SHADOW)
@@ -436,7 +478,18 @@ class Panel(QWidget):
             self.input.fontMetrics().elidedText(self._prompt, Qt.TextElideMode.ElideRight, width)
         )
 
+    def _fade_cards(self) -> None:
+        if not t.animations_on():
+            self._cards_effect.setOpacity(1.0)
+            return
+        self._cards_anim.stop()
+        self._cards_effect.setOpacity(0.35)
+        self._cards_anim.setStartValue(0.35)
+        self._cards_anim.setEndValue(1.0)
+        self._cards_anim.start()
+
     def add_line(self, kind: str, text: str) -> None:
+        was_hidden = self.cards.isHidden()
         self._tidy.stop()
         if kind == "heard":
             self.heard.setText(f"You said: {text}")
@@ -446,6 +499,8 @@ class Panel(QWidget):
             self.reply.show()
         self.answer_box.show()
         self._fit()
+        if was_hidden:
+            self._fade_cards()
 
     def new_request(self) -> None:
         self.reply.reset()
@@ -469,8 +524,11 @@ class Panel(QWidget):
             self._ticker.start()
         self._prompt = f"Going ahead in {round(self.review_seconds)} s" if review else "Waiting for you"
         self._show_prompt()
+        was_hidden = self.cards.isHidden()
         self.decision_box.show()
         self._fit()
+        if was_hidden:
+            self._fade_cards()
         if not self.isVisible():
             self.appear(activate=False)
 
@@ -527,6 +585,10 @@ class Panel(QWidget):
     def dictation(self, on: bool) -> None:
         """Windows dictation is typing into the box; once the words stop changing, they are sent."""
         self.dictating = on
+        if on and not self.busy:
+            self.orb.set_mode("hearing")
+        elif not on and self.orb.mode == "hearing":
+            self.orb.set_mode("busy" if self.busy else "idle")
         if on:
             self._dictation_watch.start()  # if no words arrive, Windows may not have started listening
             if self.input.text().strip():
@@ -538,6 +600,10 @@ class Panel(QWidget):
     def set_hearing(self, on: bool) -> None:
         """True while the built-in Windows recognizer listens; Esc stops it like dictation."""
         self.hearing = on
+        if on and not self.busy:
+            self.orb.set_mode("hearing")
+        elif not on and self.orb.mode == "hearing":
+            self.orb.set_mode("busy" if self.busy else "idle")
 
     def ignore_escape(self) -> None:
         """Swallow the next Esc key event: the one sent to stop Windows dictation, not a real request to close."""
@@ -631,7 +697,20 @@ class Panel(QWidget):
     def showEvent(self, event) -> None:
         super().showEvent(event)
         t.hide_from_capture(self)
+        if t.animations_on():
+            self._fade_anim.stop()
+            self._fade_effect.setOpacity(0.0)
+            self._fade_anim.setStartValue(0.0)
+            self._fade_anim.setEndValue(1.0)
+            self._fade_anim.start()
+        else:
+            self._fade_effect.setOpacity(1.0)
         self._show_prompt()
+
+    def hideEvent(self, event) -> None:
+        self._fade_anim.stop()
+        self._fade_effect.setOpacity(1.0)
+        super().hideEvent(event)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -656,3 +735,13 @@ class Panel(QWidget):
         p.setBrush(t.INK)
         p.setPen(QPen(QColor(255, 255, 255, 38), 1))
         p.drawRoundedRect(body.adjusted(0.5, 0.5, -0.5, -0.5), 18, 18)
+        p.save()
+        clip = QPainterPath()
+        clip.addRoundedRect(body.adjusted(0.5, 0.5, -0.5, -0.5), 18, 18)
+        p.setClipPath(clip)
+        glow = QLinearGradient(body.topLeft(), QPointF(body.left(), body.top() + 30))
+        glow.setColorAt(0, t.faded(t.ACCENT, 44))
+        glow.setColorAt(1, t.faded(t.ACCENT, 0))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.fillRect(QRectF(body.left(), body.top(), body.width(), 30), glow)
+        p.restore()

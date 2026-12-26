@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import math
 import os
 import sys
 
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPainterPath, QPen, QScreen
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPainterPath, QPen, QPixmap, QScreen
 from PySide6.QtWidgets import QAbstractButton, QWidget
 
 INK = QColor("#14151A")
@@ -36,6 +37,28 @@ def faded(color: QColor, alpha: int) -> QColor:
     return c
 
 
+def logo_pixmap(size: int = 64) -> QPixmap:
+    """The Esger logo: a dark rounded tile, an accent ring and a dot in the middle.
+    One drawing for the panel, the tray, the exe and the settings windows alike."""
+    picture = QPixmap(size, size)
+    picture.fill(Qt.GlobalColor.transparent)
+    p = QPainter(picture)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(INK)
+    p.drawRoundedRect(0, 0, size, size, size * 0.24, size * 0.24)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.setPen(QPen(ACCENT, max(1.5, size * 0.115)))
+    inset = round(size * 0.25)
+    p.drawEllipse(inset, inset, size - 2 * inset, size - 2 * inset)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(ACCENT)
+    dot = size * 0.17
+    p.drawEllipse(QRectF((size - dot) / 2, (size - dot) / 2, dot, dot))
+    p.end()
+    return picture
+
+
 STYLE = f"""
 * {{ color: {TEXT.name()}; }}
 QToolTip {{ background: {INK.name()}; color: {TEXT.name()}; border: 1px solid #3A3D47; padding: 5px 7px; }}
@@ -56,10 +79,12 @@ QCheckBox::indicator:checked {{ background: {ACCENT.name()}; border-color: {ACCE
 QCheckBox:focus {{ color: {ACCENT.name()}; }}
 QPushButton {{ background: {RAISED.name()}; border: 1px solid #3A3D47; border-radius: 8px; padding: 8px 16px; }}
 QPushButton:hover {{ background: #2D303A; }}
+QPushButton:pressed {{ background: #363C4A; }}
 QPushButton:focus {{ border-color: {ACCENT.name()}; }}
 QPushButton:disabled {{ color: #74736D; }}
 QPushButton[main="true"] {{ background: {ACCENT.name()}; border-color: {ACCENT.name()}; color: {INK.name()}; font-weight: 600; }}
 QPushButton[main="true"]:hover {{ background: #FF835B; }}
+QPushButton[main="true"]:pressed {{ background: #F06438; }}
 QPushButton[main="true"]:focus {{ border-color: {TEXT.name()}; }}
 QMenu {{ background: {INK.name()}; border: 1px solid #3A3D47; padding: 6px; }}
 QMenu::item {{ padding: 7px 22px; border-radius: 6px; }}
@@ -76,9 +101,24 @@ class IconButton(QAbstractButton):
     def __init__(self, kind: str, label: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.kind, self.level = kind, 0.0
+        self._pulse = 0.0
+        self._pulse_timer = QTimer(self, interval=50, timeout=self._pulse_tick)
         self.setFixedSize(32, 32)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.set_label(label)
+        self.toggled.connect(self._pulse_changed)
+
+    def _pulse_changed(self, on: bool) -> None:
+        # Only the microphone toggles on while listening; a soft breathing glow says so
+        # even in a silent room, where the audio level would sit at zero.
+        if on and self.kind == "mic" and animations_on():
+            self._pulse_timer.start()
+        else:
+            self._pulse_timer.stop()
+
+    def _pulse_tick(self) -> None:
+        self._pulse += 0.3
+        self.update()
 
     def set_label(self, label: str) -> None:
         self.setAccessibleName(label)
@@ -90,9 +130,10 @@ class IconButton(QAbstractButton):
         box = QRectF(self.rect())
         on = self.isChecked()
         if on:
+            pulse = 1.8 * math.sin(self._pulse) if self._pulse_timer.isActive() else 0.0
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(faded(ACCENT, 90))
-            p.drawEllipse(box.center(), 11 + 5 * self.level, 11 + 5 * self.level)
+            p.drawEllipse(box.center(), 11 + 5 * self.level + pulse, 11 + 5 * self.level + pulse)
             p.setBrush(ACCENT)
             p.drawEllipse(box.center(), 12, 12)
         elif self.isDown() or self.underMouse():

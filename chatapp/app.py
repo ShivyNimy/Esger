@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -31,6 +32,28 @@ from PySide6.QtWidgets import (
 
 from chatapp.backend import BackendError, ChatConfig, make_backend, save_config
 from chatapp.store import ChatStore
+
+
+def logo_pixmap(size: int = 64) -> QPixmap:
+    """The chat app's logo tile (its own drawing, same family as Esger's):
+    dark rounded square, orange ring, orange dot."""
+    picture = QPixmap(size, size)
+    picture.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(picture)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor("#14151A"))
+    painter.drawRoundedRect(0, 0, size, size, size * 0.24, size * 0.24)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.setPen(QPen(QColor("#FF6B3D"), max(1.5, size * 0.115)))
+    inset = round(size * 0.25)
+    painter.drawEllipse(inset, inset, size - 2 * inset, size - 2 * inset)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor("#FF6B3D"))
+    dot = size * 0.17
+    painter.drawEllipse((size - dot) / 2, (size - dot) / 2, dot, dot)
+    painter.end()
+    return picture
 
 
 def render_content(text: str) -> str:
@@ -133,6 +156,7 @@ class ChatWindow(QMainWindow):
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("OMNIS Chat")
+        self.setWindowIcon(QIcon(logo_pixmap(64)))
         self.resize(1020, 680)
         self.store = store
         self.config = config or ChatConfig()
@@ -148,6 +172,9 @@ class ChatWindow(QMainWindow):
 
         # Sidebar: new chat, saved chats, delete, settings, mode.
         sidebar = QVBoxLayout()
+        self.logo_label = QLabel()
+        self.logo_label.setPixmap(logo_pixmap(44))
+        self.logo_label.setAccessibleName("OMNIS Chat logo")
         title = QLabel("<b>OMNIS Chat</b>")
         self.new_button = QPushButton("New chat")
         self.conv_list = QListWidget()
@@ -155,7 +182,7 @@ class ChatWindow(QMainWindow):
         self.settings_button = QPushButton("Settings")
         self.mode_label = QLabel("")
         self.mode_label.setWordWrap(True)
-        for widget in (title, self.new_button, self.conv_list, self.delete_button, self.settings_button, self.mode_label):
+        for widget in (self.logo_label, title, self.new_button, self.conv_list, self.delete_button, self.settings_button, self.mode_label):
             sidebar.addWidget(widget)
         sidebar.addWidget(QLabel("<small>Offline by default. Add an API endpoint in Settings for full conversation.</small>"))
         sidebar.itemAt(sidebar.count() - 1).widget().setWordWrap(True)
