@@ -250,12 +250,20 @@ def esger(desk, tmp_path):
     time.sleep(0.4)
 
 
-def orange(image, box):
-    """How many pixels in this part of the picture have Esger's colour."""
+def brand_dark(image, box):
+    """How many pixels in this part of the picture are the logo tile's near-black.
+    The orb (logo tile) sits 34px from the panel's left edge and 28px from its top,
+    30px across: counting there tells the panel apart from the desktop behind it,
+    where that spot is blank window."""
     left, top, right, bottom = (max(0, v) for v in box)
     pixels = image.convert("RGB").crop((left, top, right, bottom)).tobytes()
     near = zip(pixels[0::3], pixels[1::3], pixels[2::3], strict=True)
-    return sum(abs(r - 255) < 26 and abs(g - 107) < 26 and abs(b - 61) < 26 for r, g, b in near)
+    return sum(abs(r - 20) < 26 and abs(g - 21) < 26 and abs(b - 26) < 26 for r, g, b in near)
+
+
+def orb_box(panel_rect):
+    left, top = panel_rect[0], panel_rect[1]
+    return (left + 34, top + 28, left + 64, top + 58)
 
 
 def test_from_the_shortcut_to_the_reply(esger, desk, tmp_path):
@@ -287,7 +295,7 @@ def test_from_the_shortcut_to_the_reply(esger, desk, tmp_path):
         text, picture = body["messages"][-1]["content"]
         assert "Esger" not in text["text"].split("Controls:")[1], text["text"]
         shot = Image.open(io.BytesIO(base64.b64decode(picture["image_url"]["url"].split(",")[1])))
-        assert shot.size == (1024, 768) and orange(shot, panel) == 0
+        assert shot.size == (1024, 768) and brand_dark(shot, orb_box(panel)) == 0
 
     # The drawing covers the whole screen, but clicks go through it to the app below.
     layers = [rect for _, rect, style in app.windows() if style & w.WS_EX_TRANSPARENT]
@@ -355,5 +363,5 @@ def test_what_it_looks_like(esger, desk):
     time.sleep(0.8)
     shot = desk.grab(1600).image
     shot.save(ART / "app.png")
-    assert orange(shot, app.rect(app.panel)) > 20  # so finding none in the other test means something
+    assert brand_dark(shot, orb_box(app.rect(app.panel))) > 20  # so finding none in the other test means something
     assert app.log() == ""
