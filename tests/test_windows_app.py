@@ -291,11 +291,21 @@ def test_from_the_shortcut_to_the_reply(esger, desk, tmp_path):
     # The model sees the user's apps, never Esger's own panel.
     assert len(app.server.requests) == 2
     panel = app.rect(app.panel)
+    area = desk._area()  # the model shot is the whole screen scaled down: map the box into it
     for _, _, body in app.server.requests:
         text, picture = body["messages"][-1]["content"]
         assert "Esger" not in text["text"].split("Controls:")[1], text["text"]
         shot = Image.open(io.BytesIO(base64.b64decode(picture["image_url"]["url"].split(",")[1])))
-        assert shot.size == (1024, 768) and brand_dark(shot, orb_box(panel)) == 0
+        assert shot.size == (1024, 768)
+        sx, sy = shot.width / area.width, shot.height / area.height
+        ob = orb_box(panel)
+        scaled = (
+            int((ob[0] - area.left) * sx),
+            int((ob[1] - area.top) * sy),
+            int((ob[2] - area.left) * sx),
+            int((ob[3] - area.top) * sy),
+        )
+        assert brand_dark(shot, scaled) == 0
 
     # The drawing covers the whole screen, but clicks go through it to the app below.
     layers = [rect for _, rect, style in app.windows() if style & w.WS_EX_TRANSPARENT]
