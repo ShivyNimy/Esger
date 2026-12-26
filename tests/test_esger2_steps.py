@@ -2,6 +2,7 @@
 
 import asyncio
 import threading
+from pathlib import Path
 
 import pytest
 from PIL import Image, ImageDraw, ImageFont
@@ -9,6 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 from esger.agent import Agent
 from esger.brains import esger2 as provider
 from esger.brains import make_brain
+from esger.brains.base import Message
 from esger.desktop.base import Cancel, Frame, Rect
 from esger.executor import Executor
 from esger.script import ScriptParser
@@ -334,3 +336,34 @@ async def test_it_asks_before_a_risky_guess(ask):
     desk = Pages([button("Pay bills"), button("Leave"), button("Block card"), button("Cancel order")])
     kind, said = await ask(desk, "i lost my card")
     assert desk.clicked() in ([], ["Block card"]), said  # never the order
+
+
+def test_saying_write_a_code_for_a_game_writes_a_playable_game(tmp_path, monkeypatch):
+    """The AAA-game request writes a real game project and opens it — not a bare 'Done.'"""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    brain = make_brain("esger2", "")
+    script = brain.reply([Message("user", asked=["write a code for AAA game"])])
+    actions = ScriptParser().feed(script)
+    writes = [a for a in actions if a.verb == "projectwrite"]
+    assert [Path(a.text).name for a in writes] == ["index.html", "style.css", "game.js"]
+    assert any(a.verb == "projectopen" for a in actions)
+    executor = Executor(FakeDesktop())
+    for action in writes:
+        remark = executor.perform(executor.prepare(action, Cancel()), Cancel())
+        assert remark.startswith("PROJECT_WROTE")
+    folder = tmp_path / "Games" / "Neon Strike"
+    js = (folder / "game.js").read_text(encoding="utf-8")
+    assert "requestAnimationFrame" in js and "spawnBoss" in js and "beginLevel" in js
+    assert "NEON STRIKE" in (folder / "index.html").read_text(encoding="utf-8")
+    assert "NEON STRIKE" in script  # the spoken reply names the game
+
+
+def test_saying_snake_game_writes_the_snake_game(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    brain = make_brain("esger2", "")
+    script = brain.reply([Message("user", asked=["write a snake game"])])
+    writes = [a for a in ScriptParser().feed(script) if a.verb == "projectwrite"]
+    assert [Path(a.text).name for a in writes] == ["index.html", "style.css", "snake.js"]
+    assert "NEON SNAKE" in script
