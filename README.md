@@ -68,6 +68,10 @@ Esger-2.5 sends nothing off your PC; it reads the controls, and text from the sc
 - Esger-2.5 is not a general live-video model. It turns a request into known commands and can repeat, wait and read what the controls say; it can read text and common button pictures off the screen but doesn't understand photos, drawings or unusual icons, and it can't answer general questions, plan steps you didn't mention or hold a conversation. Bigger jobs than its built-in skills need a bigger model than this one.
 - Windows only. It needs ordinary desktop apps that expose their controls (UI Automation); some games and canvas-heavy apps are seen only as pictures, where Esger-2.5 can click and read text, and fill in boxes only if they have text in or on them.
 
+## OMNIS Chat (separate app)
+
+[`chatapp/`](chatapp/README.md) is a second, separate application — a ChatGPT-style chat window (`python -m chatapp`, or build `dist\EsgerChat.exe` with `python tools\build_chat.py`). It only converses and saves its own chats under `~\.esgerchat\`; it never drives the desktop and shares no settings with Esger. Offline it answers with a small built-in mini-chat (arithmetic, time, name memory, a few explanations); point its Settings at any OpenAI-compatible endpoint with your own key and model for full conversation.
+
 ## OMNIS mode
 
 [`OMNIS.md`](OMNIS.md) is the operating prompt this project is built and run by (v3.0): classify every objective, read before changing, verify after, and report in three honest tiers — tested & working / implemented but untested / not implemented. It also states plainly where a small offline agent can verifiably beat a frontier cloud model (privacy, speed, cost, determinism, on-device grounding) and where it cannot.
